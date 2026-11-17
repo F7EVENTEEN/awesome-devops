@@ -76,3 +76,23 @@ Helm: `helm rollback` на предыдущую ревизию. Kubernetes: `kub
 
 ### Что значит «деплой в три окружения»?
 Один и тот же артефакт проходит dev → test → prod. Различия только в конфигурации (values, секреты, домены). В prod обычно ручное подтверждение.
+
+### Пример пайплайна без werf
+```yaml
+stages: [build, deploy]
+build:
+  stage: build
+  script:
+    - docker build -t $REGISTRY/app:$CI_COMMIT_SHORT_SHA .
+    - docker push $REGISTRY/app:$CI_COMMIT_SHORT_SHA
+deploy-dev:
+  stage: deploy
+  when: manual
+  script:
+    - helm upgrade --install app ./helm -f helm/values-dev.yaml
+        --set image.tag=$CI_COMMIT_SHORT_SHA --wait --atomic --timeout 5m
+```
+В Kubernetes-раннерах вместо docker используют kaniko или buildah (нет демона). `--wait` ждёт готовности подов, `--atomic` откатывает релиз при неудаче. Для одного сервиса так проще; werf удобен кэшем сборки в registry, понятными ошибками выката и чисткой реестра.
+
+### Типичный пайплайн в организации
+`build` (образ в Artifactory dev) → ручной запуск → `deploy dev` → security-стадии (SonarQube, сканы) → **перенос того же образа** (promote) в Artifactory test/prod → `deploy test` → `deploy prod` (ручной). Принцип **build once, promote**: собираем один раз, в prod едет ровно то, что проверили. Values по средам лежат в репозитории (`values-dev/test/prod.yaml`). Откат: `helm rollback <релиз> <ревизия>` (`helm history`), или повторный деплой джобой предыдущего успешного пайплайна. Откат не отменяет миграции БД.
