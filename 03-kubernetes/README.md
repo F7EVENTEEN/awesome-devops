@@ -29,7 +29,15 @@
 - **Job** — разовая задача до успешного завершения. **CronJob** — Job по расписанию.
 
 ### Как обновляется Deployment? Что по умолчанию?
-Стратегия `RollingUpdate` (по умолчанию): новые поды поднимаются, старые убираются постепенно. Параметры `maxSurge` и `maxUnavailable` по умолчанию 25%. Альтернатива — `Recreate` (все старые убиваются, потом поднимаются новые, с простоем).
+Стратегия `RollingUpdate` (по умолчанию): новые поды поднимаются, старые убираются постепенно. Альтернатива `Recreate`: все старые убиваются, потом поднимаются новые (с простоем).
+
+Параметры считаются от желаемого числа реплик (по умолчанию оба 25%):
+- `maxSurge`: сколько подов **сверх** нормы можно создать во время выката;
+- `maxUnavailable`: сколько подов может быть **недоступно**.
+
+Пример при 4 репликах и `maxSurge: 1, maxUnavailable: 0`: подов не больше 5, доступных всегда минимум 4. Создаётся 1 новый, ждём его readiness, удаляем 1 старый, повторяем (выкат без простоя).
+
+**Если новая версия не проходит readiness:** выкат останавливается, новый под висит `0/1` и не получает трафик, старые продолжают работать. Сам Kubernetes **не откатывает**: через `progressDeadlineSeconds` (по умолчанию 600 с) Deployment получает `ProgressDeadlineExceeded`. Заметить: `kubectl rollout status deployment/X`, `get pods` (READY 0/1), `describe pod` (`Readiness probe failed`); в CI падает `helm --wait`/werf. Откат: `kubectl rollout undo deployment/X` или `helm rollback` (`helm --atomic` откатывает сам).
 
 ### Сколько старых ревизий хранится для отката?
 `revisionHistoryLimit`, по умолчанию 10 (старые ReplicaSet'ы с нулём подов). Откат: `kubectl rollout undo deployment/x`.
@@ -101,7 +109,7 @@ spec:
 ```
 
 ### Что такое Gateway API?
-Более новая и выразительная замена Ingress: `GatewayClass` / `Gateway` / `HTTPRoute`, с разделением ролей (инфраструктура и приложения).
+Более новая и выразительная замена Ingress: `GatewayClass` / `Gateway` / `HTTPRoute`, с разделением ролей (инфраструктура и приложения). Подробный разбор с манифестами по строкам, схемой входа трафика, HAProxy, VIP и NAT: [Как трафик попадает в кластер](traffic-into-cluster.md). Preview-окружения на vCluster: [vcluster-preview.md](vcluster-preview.md).
 
 ### Как вывести приложение наружу без Ingress?
 NodePort, LoadBalancer, hostNetwork или внешний балансировщик напрямую на ноды. Ingress удобнее для множества HTTP-сервисов за одним входом.
@@ -133,27 +141,34 @@ ConfigMap — несекретная конфигурация, Secret — чув
 
 ## Диагностика
 
-### CrashLoopBackOff: что это и что проверять?
-Контейнер запускается, падает, Kubernetes его перезапускает с растущей паузой (до 5 минут). Это симптом, а не причина.
-```bash
-kubectl describe pod X        # Events, Last State, Exit Code
-kubectl logs X --previous     # логи ПРЕДЫДУЩЕГО запуска
-```
-Причины: ошибка приложения при старте, нет env/Secret/ConfigMap, неверная команда, нет подключения к зависимости на старте, `OOMKilled` (код 137), слишком строгая liveness-проба, нет прав на файлы (в OpenShift из-за случайного UID).
+### Универсальный алгоритм для любой ошибки пода
+1. `kubectl get pod X`: статус и число `RESTARTS`.
+2. `kubectl describe pod X`: смотреть **Events** внизу (причина обычно написана прямо) и `Last State` (`Reason`, `Exit Code`).
+3. Если контейнер падал: `kubectl logs X --previous` (логи упавшего запуска, `-c` для нужного контейнера).
+4. `kubectl get events --sort-by=.lastTimestamp`.
 
-### Другие статусы и их причины
-| Статус | Причины |
-|---|---|
-| Pending | не хватает ресурсов, taints/nodeSelector/affinity, PVC не создан |
-| ImagePullBackOff | опечатка в образе/теге, нет доступа к registry (`imagePullSecrets`) |
-| CreateContainerConfigError | нет нужного ConfigMap/Secret или ключа в нём |
-| OOMKilled | превышен `limits.memory` |
-| Evicted | нехватка памяти или диска на ноде |
-| Running, но 0/1 Ready | не проходит readiness-проба |
-| Terminating (завис) | finalizer, недоступная нода |
+### Таблица базовых ошибок
+| Статус | Что значит | Как отличить (в `describe`) | Лечение |
+|---|---|---|---|
+| **CrashLoopBackOff** | контейнер стартует, падает, перезапускается с растущей паузой (до 5 мин). Симптом, не причина | `Exit Code`, `logs --previous` | по причине (ниже) |
+| **Pending** | под принят, но **не назначен на ноду** (не стартовал) | Events: `FailedScheduling` и причина | см. ниже |
+| **ImagePullBackOff / ErrImagePull** | не может скачать образ | Events: `403/401`, `not found`, `no such host` | исправить имя/тег образа, `imagePullSecrets` (креды реестра), сеть до реестра |
+| **OOMKilled** | убит за превышение `limits.memory` | `Reason: OOMKilled`, `Exit Code: 137` | поднять лимит **через Helm values** (не `kubectl edit`), искать утечку, для Java учесть кучу и память вне кучи |
+| **CreateContainerConfigError** | нет ConfigMap/Secret или ключа в нём | Events | создать объект/ключ |
+| **Evicted** | нехватка памяти или диска на ноде | Events ноды | освободить ресурсы, проверить requests |
+| **Running, но 0/1 Ready** | не проходит readiness | `Readiness probe failed` | чинить приложение/пробу |
+| **Terminating (завис)** | finalizer, недоступная нода | `describe` | убрать finalizer, проверить ноду |
 
-### Универсальный порядок диагностики
-`get pod` (статус) → `describe pod` (Events) → `logs` (и `--previous`) → зависимости (Service, Endpoints, ConfigMap, Secret, PVC).
+**Причины CrashLoopBackOff:** ошибка приложения при старте (`Exit Code 1`, нет env/конфига, не подключилось к БД), `OOMKilled` (137), **liveness-проба убивает** медленное приложение (в Events `Liveness probe failed`; лечится `startupProbe` или `initialDelaySeconds`), неверная команда запуска (127), нет прав на файлы (в OpenShift из-за случайного UID).
+
+**Причины Pending (в Events `FailedScheduling`):** `Insufficient cpu/memory` (requests больше свободного, уменьшить или добавить ноды); `untolerated taint` / `didn't match node selector` (метки, taints, affinity: toleration или правка селектора); `unbound PersistentVolumeClaim` (нет тома или StorageClass). Если превышена `ResourceQuota` namespace, под не создаётся вовсе (ошибка в событиях ReplicaSet).
+
+**Коды выхода:** `0` нормально, `1` ошибка приложения, `127` команда не найдена, `137` SIGKILL (обычно OOM), `143` SIGTERM (корректная остановка).
+
+**OOMKilled и Java:** `OOMKilled` это убийство контейнера системой (cgroup), `OutOfMemoryError` это ошибка внутри JVM. Лимит контейнера должен быть больше кучи (`-Xmx`/`MaxRAMPercentage`) с запасом. Если память растёт до потолка, подъём лимита лишь отсрочит падение (утечка).
+
+### Зависимости при диагностике
+После пода проверять Service, Endpoints, ConfigMap, Secret, PVC.
 
 ### Рост RAM на master-ноде. Что может быть?
 Например, apiserver накопил множество Event-объектов из-за дублирующихся ревизий CronJob. Проверка: `kubectl get events -A | wc -l`.

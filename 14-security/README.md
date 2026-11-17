@@ -11,6 +11,16 @@
 ```
 Формат: `кто  где=(от_чьего_имени)  команды`. Не давать `ALL` и редакторы/оболочки (из них можно получить полный root).
 
+**Почему опасно `sudo vi`, `sudo less`, `find`, `awk`, `python`:** из них можно запустить оболочку (в vi `:!sh`, в less `!sh`), и она получит права root. `cp` и `tee` позволяют перезаписать `/etc/passwd` или sudoers. Поэтому разрешают **конкретные команды с фиксированными аргументами** (`systemctl restart myapp`, а не `systemctl *`: звёздочка тоже опасна). Доступ на запись в каталог приложения даётся правами на каталог (`chown deploy:deploy /opt/myapp`), а не через sudo.
+
+Пример для служебной учётки выкатки:
+```
+Cmnd_Alias APP_CTL = /usr/bin/systemctl start myapp, /usr/bin/systemctl stop myapp, \
+                     /usr/bin/systemctl restart myapp, /usr/bin/systemctl status myapp
+deploy ALL=(root) NOPASSWD: APP_CTL
+```
+**Проверка:** `visudo -c` (синтаксис всего sudoers), `visudo -f /etc/sudoers.d/deploy` (правка с проверкой), `sudo -l -U deploy` (что разрешено). Перед правкой держать открытую root-сессию, чтобы откатить, если sudo сломается. В процессе согласования обычно оформляется заявка на изменение (ЗНИ) для ИБ с перечнем команд.
+
 ### Защита SSH
 Вход по ключам, `PasswordAuthentication no`, запрет входа root (`PermitRootLogin no`), ограничение по группам/адресам, fail2ban, бастион-хост.
 
