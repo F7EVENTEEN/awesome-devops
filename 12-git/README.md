@@ -1,5 +1,7 @@
 # 12. Git
 
+Наглядная обучалка: [исходник сайта](../docs/index.html) · [как запустить на GitHub Pages](../docs/GITHUB_PAGES.md).
+
 ### Три области
 Рабочая директория → индекс (staging, `git add`) → репозиторий (`git commit`) → удалённый (`git push`).
 
