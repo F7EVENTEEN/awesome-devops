@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Git без магии: наглядные схемы merge и rebase до и после, отмена изменений, hooks и короткая самопроверка.">
+  <meta name="theme-color" content="#182843">
+  <title>Git без магии — awesome-devops</title>
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Перейти к материалу</a>
+<aside class="sidebar">
+  <a class="brand" href="#top"><span class="brand-icon" aria-hidden="true">g.</span><span>awesome<span class="brand-muted">/devops</span></span></a>
+  <div class="course-label">ПРАКТИЧЕСКИЙ КОНСПЕКТ</div>
+  <nav aria-label="Темы Git">
+    <a href="#basics">Основы Git <span>add · commit · push</span></a>
+    <a href="#branches" class="active">Merge &amp; rebase <span>до и после</span></a>
+    <a href="#undo">Отмена изменений <span>restore · reset · revert</span></a>
+    <a href="#hooks">Git hooks <span>проверки перед коммитом</span></a>
+    <a href="#practice">Проверь себя <span>три коротких вопроса</span></a>
+  </nav>
+  <div class="sidebar-bottom"><span>Меньше зубрёжки.<br>Больше понимания.</span><a href="https://github.com/F7EVENTEEN/awesome-devops/tree/main/12-git">Конспект на GitHub</a></div>
+</aside>
+<main id="main">
+  <header class="topbar" id="top"><span>База знаний <span class="separator">/</span> Git</span><a href="https://github.com/F7EVENTEEN/awesome-devops">Репозиторий на GitHub</a></header>
+  <section class="hero" aria-labelledby="hero-title">
+    <div><span class="eyebrow">КОНТРОЛЬ ВЕРСИЙ, КОТОРЫЙ ПОНЯТЕН</span><h1 id="hero-title">Git без магии<span>.</span></h1><p>Пойми, что происходит с коммитами.<br>Посмотри на историю до и после команды.</p><a class="button primary" href="#branches">Разобраться с ветками</a></div>
+    <div class="hero-art" aria-hidden="true"><span class="art-tag">feature</span><svg viewBox="0 0 310 210"><path d="M45 160H265M110 160C150 160 145 60 190 60H265" fill="none" stroke="#b8cbfa" stroke-width="4"/><path d="M190 60C235 60 220 160 265 160" fill="none" stroke="#9d85ed" stroke-width="4" stroke-dasharray="6 6"/><g fill="#4673d8" stroke="#ecf1ff" stroke-width="6"><circle cx="45" cy="160" r="13"/><circle cx="110" cy="160" r="13"/><circle cx="190" cy="160" r="13"/><circle cx="265" cy="160" r="13"/></g><g fill="#9475e3" stroke="#ecf1ff" stroke-width="6"><circle cx="190" cy="60" r="13"/><circle cx="265" cy="60" r="13"/></g></svg><span class="art-caption">У каждой команды есть история.</span></div>
+  </section>
+
+  <section id="basics" class="section">
+    <div class="section-head"><div><span class="eyebrow">НАЧНИ С ОСНОВ</span><h2>Где живут изменения</h2></div><p>Файл ещё не стал коммитом, когда ты просто нажал «Сохранить».</p></div>
+    <div class="flow">
+      <div><span class="flow-icon" aria-hidden="true">{ }</span><h3>Рабочая папка</h3><p>Редактируешь файлы</p></div><code>git add</code>
+      <div><span class="flow-icon" aria-hidden="true">+</span><h3>Индекс</h3><p>Выбираешь будущий снимок</p></div><code>git commit</code>
+      <div><span class="flow-icon" aria-hidden="true">●</span><h3>Репозиторий</h3><p>Сохраняешь коммит локально</p></div><code>git push</code>
+      <div><span class="flow-icon" aria-hidden="true">☁</span><h3>Удалённый</h3><p>Отправляешь коммиты на сервер</p></div>
+    </div>
+    <p class="hint"><code>git status</code> покажет состояние файлов, <code>git diff</code> — изменения вне индекса, <code>git diff --staged</code> — то, что попадёт в коммит.</p>
+  </section>
+
+  <section id="branches" class="section">
+    <div class="section-head"><div><span class="eyebrow">ГЛАВНОЕ РАЗЛИЧИЕ</span><h2>Merge или rebase?</h2></div><p>Одна исходная история.<br>Два способа обновить свою ветку.</p></div>
+    <div class="diagram-card">
+      <div class="diagram-toolbar"><span class="diagram-label">ИСТОРИЯ КОММИТОВ</span><div class="segmented" role="group" aria-label="Состояние истории"><button type="button" data-state="before" aria-pressed="true">До</button><button type="button" data-state="after" aria-pressed="false">После</button></div></div>
+      <div class="diagram-stage"><img id="history-image" src="assets/git-before.svg" width="1200" height="460" alt="До: общий коммит B, в main коммит C, в feature коммиты D и E."></div>
+      <p class="diagram-caption" id="history-caption" aria-live="polite">Ветки разошлись после B. Обновим feature изменениями из main.</p>
+    </div>
+    <noscript><p>После выполнения команд:</p><img class="static-diagram" src="assets/git-after.svg" width="1200" height="635" alt="После: merge добавляет M, rebase создаёт D′ и E′ поверх C."></noscript>
+    <div class="comparison">
+      <article><span class="pill blue">MERGE</span><h3>Соединить две истории</h3><p>Коммиты D и E остаются прежними. Новый M связывает две ветки: у него два родителя — E и C.</p><div class="code"><pre><code>git switch feature
+git merge main</code></pre><button type="button" class="copy" aria-label="Скопировать команды merge">Копировать</button></div><p class="small-note">В нашем примере ветки разошлись. Если возможен fast-forward, merge может просто сдвинуть указатель без нового коммита.</p></article>
+      <article><span class="pill purple">REBASE</span><h3>Начать с новой базы</h3><p>Изменения из D и E повторяются поверх C. Получаются новые коммиты D′ и E′ с новыми хешами.</p><div class="code"><pre><code>git switch feature
+git rebase main</code></pre><button type="button" class="copy" aria-label="Скопировать команды rebase">Копировать</button></div><p class="small-note">История feature становится линейной. Старые D и E могут ещё быть доступны в reflog или через другие ссылки.</p></article>
+    </div>
+    <div class="callout"><strong>Обе команды выполняются в feature.</strong> В обоих вариантах main остаётся на C. Выбирай один вариант из исходного состояния: эти примеры не нужно выполнять подряд.</div>
+    <div class="table-wrap"><table><caption>Как меняется история</caption><thead><tr><th>Что сравниваем</th><th>Merge</th><th>Rebase</th></tr></thead><tbody><tr><th>Исходные коммиты feature</th><td>Сохраняются</td><td>Пересоздаются</td></tr><tr><th>Хеши D и E</th><td>Прежние</td><td>Новые: D′ и E′</td></tr><tr><th>Коммит слияния в примере</th><td>M с двумя родителями</td><td>Не создаётся</td></tr><tr><th>Форма истории feature</th><td>С ветвлением</td><td>Линейная</td></tr></tbody></table></div>
+    <p class="hint"><strong>Командная договорённость:</strong> не делай rebase опубликованной общей ветки без согласования. Коллеги могли уже построить работу на её старых коммитах.</p>
+    <details><summary>Что делать, если возник конфликт?</summary><p>Выбери нужный код в конфликтующих файлах, убери маркеры <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code>, <code>=======</code>, <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code> и добавь файлы в индекс через <code>git add &lt;file&gt;</code>.</p><p>При rebase продолжи через <code>git rebase --continue</code>, при merge заверши через <code>git commit</code>. Чтобы отменить текущую операцию: <code>git rebase --abort</code> или <code>git merge --abort</code>.</p></details>
+  </section>
+
+  <section id="undo" class="section">
+    <div class="section-head"><div><span class="eyebrow">ЕСЛИ ЧТО-ТО ПОШЛО НЕ ТАК</span><h2>Отменить — но как?</h2></div><p>Выбор зависит от того, где находятся изменения и видел ли их кто-то ещё.</p></div>
+    <div class="undo-list"><article><code>git restore file</code><div><h3>Вернуть файл в рабочей папке</h3><p>Отменяет незакоммиченные изменения файла относительно индекса. <code>git restore --staged file</code> убирает файл из индекса, сохраняя правки в рабочей папке.</p></div></article><article><code>git revert &lt;commit&gt;</code><div><h3>Отменить опубликованный коммит</h3><p>Создаёт новый коммит с обратными изменениями. Прежняя история сохраняется — подходит для общих веток. Может потребоваться разрешить конфликты.</p></div></article><article><code>git reset &lt;commit&gt;</code><div><h3>Переместить свою ветку назад</h3><p><code>--soft</code> сохраняет изменения в индексе; <code>--mixed</code> — в рабочей папке; <code>--hard</code> сбрасывает индекс и рабочую папку, удаляя правки отслеживаемых файлов. Не применяй к опубликованной общей истории.</p></div></article></div>
+    <details><summary>Потерял коммит после reset или rebase?</summary><p><code>git reflog</code> показывает локальные перемещения HEAD. Найди нужный хеш и создай ветку: <code>git branch rescue &lt;hash&gt;</code>. Так можно сначала сохранить найденный коммит. Reflog локальный, а записи хранятся ограниченное время.</p></details>
+    <details><summary>Ещё несколько полезных команд</summary><div class="code"><pre><code>git switch -c feature          # создать ветку и переключиться
+git stash                     # временно убрать правки
+git stash pop                 # вернуть их (возможны конфликты)
+git cherry-pick &lt;commit&gt;       # повторить изменение одного коммита
+git log --oneline --graph --all
+git commit --amend             # изменить последний коммит</code></pre><button type="button" class="copy">Копировать</button></div><p><code>--amend</code> меняет хеш коммита. Используй до публикации или согласуй переписывание истории. <code>git push --force-with-lease</code> безопаснее обычного <code>--force</code>, но тоже переписывает удалённую ветку.</p></details>
+  </section>
+
+  <section id="hooks" class="section">
+    <div class="section-head"><div><span class="eyebrow">АВТОМАТИЗАЦИЯ РЯДОМ С КОДОМ</span><h2>Git hooks</h2></div><p>Скрипты, которые Git запускает в определённые моменты работы.</p></div>
+    <div class="hook-grid"><article><span class="pill blue">ДО КОММИТА</span><h3>pre-commit</h3><p>Проверяет подготовленные изменения. Ненулевой код завершения прерывает коммит.</p></article><article><span class="pill purple">ТЕКСТ КОММИТА</span><h3>commit-msg</h3><p>Проверяет сообщение коммита. Путь к файлу с сообщением передаётся скрипту первым аргументом.</p></article><article><span class="pill green">ДО ОТПРАВКИ</span><h3>pre-push</h3><p>Запускается перед push. Может остановить отправку, например если не проходят тесты.</p></article></div>
+    <div class="hook-example"><div><h3>Пример: проверить пробелы</h3><p>Создай файл <code>.githooks/pre-commit</code> без расширения. Скрипт проверит diff в индексе на ошибки пробелов и маркеры конфликтов.</p><p>В Git Bash или Linux/macOS сделай скрипт исполняемым и настрой путь к hooks для этого репозитория.</p></div><div><div class="code"><pre><code>#!/bin/sh
+# .githooks/pre-commit
+git diff --cached --check</code></pre><button type="button" class="copy">Копировать</button></div><div class="code"><pre><code>chmod +x .githooks/pre-commit
+git config core.hooksPath .githooks</code></pre><button type="button" class="copy">Копировать</button></div></div></div>
+    <p class="hint">По умолчанию hooks лежат в <code>.git/hooks</code> и не передаются при clone. Папку <code>.githooks</code> можно хранить в репозитории, но настройку <code>core.hooksPath</code> каждый участник задаёт локально. Локальные проверки можно обойти: обязательные правила закрепляй в CI и защите веток.</p>
+  </section>
+
+  <section id="practice" class="section practice">
+    <span class="eyebrow">ЗАКРЕПИ ПОНИМАНИЕ</span><h2>Проверь себя</h2><p>Три ситуации из обычной работы с Git.</p>
+    <div id="quiz"><fieldset data-answer="rebase"><legend>После какой операции у D и E появятся новые хеши?</legend><button type="button" data-value="merge">Merge</button><button type="button" data-value="rebase">Rebase</button><p class="feedback" aria-live="polite" data-explanation="Rebase пересоздаёт коммиты поверх новой базы — получаются D′ и E′."></p></fieldset><fieldset data-answer="revert"><legend>Нужно отменить коммит в общей опубликованной ветке. Что выбрать?</legend><button type="button" data-value="reset">Reset --hard</button><button type="button" data-value="revert">Revert</button><p class="feedback" aria-live="polite" data-explanation="Revert добавит новый коммит с обратными изменениями и сохранит историю."></p></fieldset><fieldset data-answer="pre-commit"><legend>Какой hook проверяет правки до создания коммита?</legend><button type="button" data-value="pre-push">Pre-push</button><button type="button" data-value="pre-commit">Pre-commit</button><p class="feedback" aria-live="polite" data-explanation="Pre-commit запускается перед коммитом и может его прервать."></p></fieldset></div>
+    <div class="quiz-bottom"><p id="quiz-score" aria-live="polite">Отвечено: 0 из 3</p><button type="button" id="quiz-reset" class="button secondary">Начать заново</button></div><noscript>Для интерактивной самопроверки включи JavaScript.</noscript>
+  </section>
+  <footer><span>awesome-devops · Git без магии</span><div><a href="https://github.com/F7EVENTEEN/awesome-devops/tree/main/12-git">Исходный конспект</a><a href="https://git-scm.com/docs/githooks">Документация hooks</a><a href="GITHUB_PAGES.md">Как опубликовать</a></div></footer>
+</main>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>
