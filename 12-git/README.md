@@ -1,16 +1,34 @@
 # 12. Git
 
+Наглядная обучалка: [исходник сайта](../docs/index.html) · [как запустить на GitHub Pages](../docs/GITHUB_PAGES.md).
+
 ### Три области
 Рабочая директория → индекс (staging, `git add`) → репозиторий (`git commit`) → удалённый (`git push`).
 
 ### merge и rebase
-- **merge** — объединяет ветки, создаёт merge-коммит, история сохраняется как была.
+- **merge** — объединяет ветки, сохраняя существующие коммиты. Если ветки разошлись, создаёт merge-коммит; при fast-forward достаточно сдвинуть указатель ветки.
 - **rebase** — переносит ваши коммиты поверх другой ветки, история линейная, но коммиты пересоздаются (новые хеши).
 Правило: **не делать rebase опубликованных общих веток**.
 ```bash
-git switch feature && git rebase main
-git switch main && git merge feature
+# Два независимых варианта из одной исходной истории:
+git switch feature
+git merge main       # вариант 1: merge
+
+# Либо, вместо merge:
+git switch feature
+git rebase main      # вариант 2: rebase
 ```
+
+
+#### До
+
+![До: общий предок B, ветки main и feature разошлись](../docs/assets/git-before.svg)
+
+#### После
+
+![После: merge создаёт M, rebase пересоздаёт D и E как D′ и E′](../docs/assets/git-after.svg)
+
+Обе команды выполняются в `feature`. При merge исходные D и E остаются в истории, появляется M с двумя родителями. При rebase изменения из D и E повторяются поверх C: получаются D′ и E′ с новыми хешами. В обоих случаях `main` остаётся на C. Старые D и E после rebase не входят в историю `feature`, но могут оставаться доступными через reflog или другие ссылки.
 
 ### reset, revert, restore
 - `git restore file` — отменить изменения в рабочей копии (`--staged` — убрать из индекса).
@@ -45,3 +63,4 @@ git checkout -b feature      # классический способ
 git switch -c feature        # современный эквивалент
 ```
 Просто создать, без переключения: `git branch feature`.
+
