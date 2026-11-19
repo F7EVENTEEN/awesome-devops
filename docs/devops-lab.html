@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Практикум DevOps</title>
+<style>
+:root { color-scheme:dark; --bg:#101620; --panel:#182230; --edge:#37465b; --text:#ecf1fa; --muted:#b3c2d5; --accent:#9bedcf; --warn:#ffc591 }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:1rem/1.55 system-ui,sans-serif }
+main { width:min(1300px,100% - 36px); margin:auto }
+header { padding:36px 0 22px }
+header p { max-width:75ch; color:var(--muted) }
+h1,h2,h3 { margin:0; line-height:1.2 }
+h1 { font-size:clamp(2.5rem,6vw,4.7rem); letter-spacing:-.06em }
+h2 { font-size:clamp(1.65rem,4vw,2.5rem); letter-spacing:-.04em }
+h3 { font-size:.95rem }
+a,.level { color:var(--accent) }
+.level { margin:0 0 8px; font-size:.9rem }
+.layout { display:grid; grid-template-columns:245px minmax(0,1fr); gap:22px; align-items:start }
+nav,article { border:1px solid var(--edge); border-radius:14px; background:var(--panel) }
+nav { padding:12px }
+nav h3 { padding:10px 7px 4px; color:var(--muted) }
+nav a { display:flex; justify-content:space-between; gap:6px; color:var(--text); text-decoration:none; padding:6px 7px; border-radius:8px; font-size:.91rem }
+nav a:hover,nav a[aria-current] { background:#2c4258 }
+nav a span { color:var(--accent) }
+article { padding:clamp(15px,4vw,30px); min-width:0 }
+#brief { color:var(--muted) }
+details { border-top:1px solid var(--edge); padding:9px 0; margin:10px 0 }
+summary,button,select { cursor:pointer }
+summary, label { font-weight:650 }
+details p { margin:8px 0 }
+pre,textarea,input,.terminal { background:#0c131d; color:var(--text); border:1px solid var(--edge); border-radius:8px; font:.9rem/1.6 Consolas,monospace }
+pre { padding:12px; overflow:auto }
+textarea { width:100%; min-height:245px; padding:12px; resize:vertical; tab-size:2; white-space:pre }
+label { display:block; margin:8px 0 5px }
+.terminal { padding:12px; height:240px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }
+.command,footer { display:flex; gap:8px; margin-top:10px }
+.command input { flex:1; min-width:0; padding:8px }
+button,select { font:inherit; border-radius:8px; padding:8px 12px }
+button { background:var(--accent); color:#102921; border:1px solid transparent; font-weight:650 }
+button.secondary { background:transparent; color:var(--text); border-color:var(--edge) }
+select { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--edge); margin-bottom:7px }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+#feedback { color:var(--warn); white-space:pre-line; min-height:1.55em }
+#feedback.ok { color:var(--accent) }
+#learn, #practice { margin-top:22px }
+#learn > h3, #practice > h3 { font-size:1.25rem }
+#walkthrough { display:grid; gap:12px; margin-top:12px }
+.guide-step { padding:14px; border:1px solid var(--edge); border-radius:10px; background:#14202d }
+.guide-step h4, #context h4 { margin:0; font-size:1rem }
+.guide-step p { margin:7px 0 0 }
+.guide-step pre { margin:10px 0 0 }
+#practice { border-top:1px solid var(--edge); padding-top:20px }
+#instructions { padding-left:24px }
+#instructions li + li { margin-top:6px }
+footer { justify-content:space-between; border-top:1px solid var(--edge); padding-top:14px }
+.small { color:var(--muted); font-size:.89rem }
+@media(max-width:720px) { .layout { grid-template-columns:1fr } nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px } }
+@media(max-width:420px) { main { width:calc(100% - 20px) } nav { grid-template-columns:1fr } }
+</style>
+</head>
+<body>
+<main>
+<header><p class="level">ПОДГОТОВКА К РАБОТЕ</p><h1>Практикум DevOps</h1>
+<p>Собери Helm-чарт для .NET API, найди причины поломки деплоя и спланируй перенос из OpenShift. Затем потренируйся с контейнерами, пайплайнами и облачной инфраструктурой.</p>
+<p class="small" id="progress"></p></header>
+<div class="layout">
+<nav id="catalog" aria-label="Задания"></nav>
+<article aria-labelledby="title">
+<p id="level" class="level"></p><h2 id="title" tabindex="-1"></h2>
+<section id="learn" aria-labelledby="learn-title"><h3 id="learn-title">Разбор перед практикой</h3><div id="walkthrough"></div><details><summary>Дополнительные детали</summary><p id="theory"></p><a id="source" target="_blank" rel="noopener">Документация</a></details></section>
+<section id="practice" aria-labelledby="practice-title"><h3 id="practice-title">Теперь попробуй сам</h3><p id="brief"></p><ol id="instructions"></ol>
+<div id="context" hidden><h4>Что дано в задаче</h4><pre id="context-code"></pre></div>
+<div id="exercise"></div><p id="feedback" role="status"></p>
+<details id="hint-box"><summary>Подсказка</summary><p id="hint"></p></details>
+<details id="solution-box"><summary>Решение</summary><p id="solution-note" hidden></p><pre id="solution"></pre></details></section>
+<footer><button class="secondary" id="reset">Сбросить задание</button><button id="next">Дальше</button></footer>
+</article></div>
+<p class="small">Команды работают внутри симулятора. Проверка файлов охватывает условия конкретного задания. Для облачных сценариев аккаунты и ресурсы не нужны.</p>
+</main>
+<script>
+'use strict';
+const groups = [{"group":"Helm","level":"Средний","url":"https://helm.sh/docs/chart_template_guide/","tasks":[{"title":"Helm: от шаблона к YAML","brief":"В редакторе ниже фрагмент Deployment для Orders API. В нём три ошибки. Исправь их и проверь, какой смысл получится после подстановки значений из values.yaml.","theory":"Chart.yaml описывает пакет. values.yaml задаёт настройки, templates/ превращает их в манифесты. Сначала посмотри результат helm template и только затем проверяй его в Kubernetes. Порты приложения проверь в исходниках и логах контейнера. В этом кейсе .NET API слушает 8080.","hint":"Сравни ключи image в values.yaml и в шаблоне буква за буквой. У path и port должен быть одинаковый отступ, глубже httpGet. Пример вложенности есть в объяснении выше.","solution":"replicas: {{ .Values.replicaCount }}\ncontainers:\n  - name: api\n    image: \"{{ .Values.image.repository }}:{{ .Values.image.tag }}\"\n    ports:\n      - name: http\n        containerPort: 8080\n    readinessProbe:\n      httpGet:\n        path: /health/ready\n        port: http","context":"# values.yaml\nreplicaCount: 2\nimage:\n  repository: registry.example/orders\n  tag: \"1.4.2\"\n\n// Program.cs, фрагмент\napp.MapHealthChecks(\"/health/ready\");","type":"edit","fail":"replicas: \"{{ .Values.replicaCount }}\"\ncontainers:\n  - name: api\n    image: \"{{ .Values.image.repository }}:{{ .Values.image.Tag }}\"\n    ports:\n      - name: http\n        containerPort: 8080\n    readinessProbe:\n      httpGet:\n        path: /health/live\n      port: 80","guide":[["Как Helm читает этот файл","В values.yaml лежат настройки. В шаблоне запись {{ .Values.replicas }} означает «подставь сюда значение ключа replicas». Имена ключей чувствительны к регистру: replicas и Replicas — разные ключи.","# values.yaml\nreplicas: 3\n\n# шаблон → после helm template\nreplicas: {{ .Values.replicas }}\n# результат: replicas: 3"],["Что меняют кавычки","Kubernetes ждёт в replicas целое число. В готовом YAML 3 — число, а \"3\" — строка. Поэтому вокруг подстановки числа кавычки убираем. В image, наоборот, нужна строка. Для готового имени образа example/billing:2.1 кавычки допустимы и необязательны: двоеточие внутри имени не отделено пробелом.","replicas: 3                    # число\nreplicas: \"3\"                  # строка\nimage: example/billing:2.1     # строка\nimage: \"example/billing:2.1\"   # тоже строка"],["Какие пробелы важны","Пробелы внутри {{ … }} вокруг .Values обычно нужны для читаемости. В начале строки YAML отступы задают вложенность: path и port должны быть на одном уровне и глубже httpGet. Два пробела на уровень — удобный стиль. Важна согласованность уровней. Используй пробелы вместо табов.","readinessProbe:\n  httpGet:\n    path: /ready\n    port: web"],["Как выбрать путь и порт пробы","Readiness показывает, готов ли контейнер получать трафик. Путь берём из приложения, а порт — из объявления порта контейнера. Если в YAML у порта 8080 имя http, записи port: http и port: 8080 для этой пробы обращаются к одному порту."]],"instructions":["Оставь количество реплик из replicaCount. Kubernetes должен получить число.","Собери имя образа как repository:tag. Возьми оба ключа из values.yaml, сохрани их регистр.","Внутри readinessProbe.httpGet укажи путь из Program.cs и порт контейнера. Подойдёт имя http или число 8080."],"practiceLabel":"templates/deployment.yaml · фрагмент","semantic":"deployment","explanation":"После подстановки получаются replicas: 2 и image: registry.example/orders:1.4.2. У httpGet путь /health/ready и порт http, который в этом контейнере означает 8080.","url":"https://helm.sh/docs/chart_template_guide/yaml_techniques/"},{"title":"Напиши Service для чарта","type":"edit","brief":"Собери шаблон ClusterIP Service для .NET API. Имя сервиса совпадает с названием релиза. Селектор должен найти Pods этого релиза. Порт клиента берётся из values, а внутри Pod используй именованный порт http.","theory":"Deployment управляет Pod, Service даёт стабильное имя и порт. Для одной копии чарта удобно использовать label app.kubernetes.io/instance со значением .Release.Name. Service.selector сопоставляется с labels у Pod, а не у объекта Deployment. Проверяй, какие адреса появились в EndpointSlice.","hint":"Сравни selector с labels из spec.template.metadata. targetPort: http указывает на containerPort с именем http. Шаблон не должен фиксировать значение из values.","context":"# values.yaml\nservice:\n  port: 80\n\n# templates/deployment.yaml, фрагмент\nspec:\n  template:\n    metadata:\n      labels:\n        app.kubernetes.io/name: orders\n        app.kubernetes.io/instance: {{ .Release.Name | quote }}\n    spec:\n      containers:\n        - name: api\n          ports:\n            - name: http\n              containerPort: 8080","fail":"apiVersion: v1\nkind: Service\nmetadata:\n  name: orders\nspec:\n  type: ClusterIP\n  selector:\n    app.kubernetes.io/name: orders-v2\n  ports:\n    - name: http\n      port: 8080\n      targetPort: 80","solution":"apiVersion: v1\nkind: Service\nmetadata:\n  name: {{ .Release.Name | quote }}\nspec:\n  type: ClusterIP\n  selector:\n    app.kubernetes.io/name: orders\n    app.kubernetes.io/instance: {{ .Release.Name | quote }}\n  ports:\n    - name: http\n      port: {{ .Values.service.port }}\n      targetPort: http","fix":[{"pattern":"^  name: *\\{\\{ *\\.Release\\.Name(?: *\\| *quote)? *\\}\\} *$","message":"В metadata.name используй .Release.Name."},{"pattern":"^  selector:\\s*\\n    app\\.kubernetes\\.io/name: *orders *\\n    app\\.kubernetes\\.io/instance: *\\{\\{ *\\.Release\\.Name(?: *\\| *quote)? *\\}\\} *$","message":"В селекторе согласуй имя orders и метку экземпляра с Pod template."},{"pattern":"^      port: *\\{\\{ *\\.Values\\.service\\.port *\\}\\} *$","message":"Возьми порт сервиса из .Values.service.port."},{"pattern":"^      targetPort: *http *$","message":"Укажи именованный targetPort http."}],"guide":[["Как связаны Service и Pod","Service даёт стабильный адрес для обращений к приложению. Он выбирает Pod по меткам из spec.template.metadata.labels. Поле selector Service должно содержать те же пары ключ–значение. Метка с именем Helm-релиза помогает не смешивать Pod из двух установок.","# метки Pod                  # selector Service\napp: billing                 app: billing\ninstance: dev                instance: dev"],["Два разных порта","port — куда обращается клиент внутри кластера. targetPort — куда Service передаёт запрос в Pod. Если в контейнере порт 9090 назван web, можно указать targetPort: web. Имя текущего Helm-релиза доступно как .Release.Name.","ports:\n  - port: 80\n    targetPort: web"]],"instructions":["Поставь .Release.Name в metadata.name.","Сверь обе метки selector с метками Pod.","Возьми port из .Values.service.port. Для targetPort используй имя http."],"practiceLabel":"templates/service.yaml"},{"title":"Проверка и откат релиза","brief":"В namespace staging уже работает orders. Проверь чарт ./orders с values-staging.yaml, разверни обновление и откати сломанную ревизию на 1.","theory":"lint проверяет структуру чарта. template показывает YAML для заданных values. Успешный запуск Pod ещё не гарантирует, что бизнес-функции работают. После обновления посмотри историю и при необходимости откатись.","hint":"Поддерживаются параметры -f / --values и -n / --namespace. Используй helm upgrade --install.","steps":[["helm lint ./orders -f values-staging.yaml","1 chart(s) linted, 0 chart(s) failed"],["helm template orders ./orders -f values-staging.yaml -n staging","---\nkind: Deployment\nmetadata:\n  name: orders\nspec:\n  replicas: 2"],["helm upgrade --install orders ./orders -f values-staging.yaml -n staging","Release orders upgraded. Revision: 2\nSmoke test: GET /orders → 500"],["helm history orders -n staging","REVISION   STATUS       DESCRIPTION\n1          superseded   Install complete\n2          deployed     Upgrade complete"],["helm rollback orders 1 -n staging","Rollback succeeded. Revision 3 uses manifest from revision 1."]],"extra":[],"type":"term","guide":[["Подготовка к обновлению","Сначала lint проверяет чарт и значения, затем template показывает итоговые Kubernetes-манифесты. Передавай один и тот же файл окружения на всех шагах, чтобы проверять то, что потом установишь.","helm lint ./billing -f values-dev.yaml\nhelm template billing ./billing -f values-dev.yaml -n dev"],["Что откатывает Helm","После upgrade проверь приложение запросом. Если оно сломалось, history покажет номера ревизий. rollback создаёт новую ревизию на основе выбранной старой. Он не восстанавливает данные базы.","helm history billing -n dev\nhelm rollback billing 2 -n dev"]],"instructions":["Вводи по одной команде в указанном порядке. Терминал покажет учебный результат после каждого шага.","Если не помнишь синтаксис, открой «Подсказку» или введи help. В примере выше используются другие имена и окружение."]}]},{"group":"Kubernetes и OpenShift","level":"Средний","url":"https://kubernetes.io/docs/concepts/services-networking/ingress/","tasks":[{"title":"Диагностика Rollout","brief":"В staging новую реплику orders держит NotReady. Посмотри Pods, события, логи и EndpointSlice. Выполни временный rollback Deployment.","theory":"Readiness управляет тем, готов ли Pod обслуживать трафик. Liveness отвечает за перезапуск, startup даёт время запуститься. При Helm или GitOps правку нужно закрепить в источнике конфигурации, иначе следующий reconcile может вернуть поломку.","hint":"Начни с get pods. Events у describe pod, а адрес прослушивания приложения в logs. После rollback проверь rollout status.","steps":[["kubectl get pods -n staging","NAME         READY   STATUS    RESTARTS\norders-new   0/1     Running   0\norders-old   1/1     Running   0"],["kubectl describe pod orders-new -n staging","Warning Unhealthy: Readiness probe failed: dial tcp 10.1.0.9:80: connect: connection refused"],["kubectl logs orders-new -n staging","Now listening on: http://[::]:8080"],["kubectl get endpointslices -n staging -l kubernetes.io/service-name=orders","NAME         PORTS   ENDPOINTS\norders-m2s   8080    10.1.0.8 (old replica)"],["kubectl rollout undo deployment/orders -n staging","deployment.apps/orders rolled back"],["kubectl rollout status deployment/orders -n staging","deployment \"orders\" successfully rolled out"]],"extra":[],"type":"term","guide":[["Читай симптомы по порядку","get pods показывает, кто запущен и готов. Running и Ready — разные вещи. describe pod показывает события, а logs содержит вывод приложения. Сравни адрес и порт из события с тем, что слушает приложение.","kubectl get pods -n dev\nkubectl describe pod billing-new -n dev\nkubectl logs billing-new -n dev"],["Проверь путь трафика и восстанови сервис","EndpointSlice показывает адреса, связанные с Service, и их состояние готовности. При проблеме с новым Deployment можно откатить его и дождаться результата. Если им управляет GitOps, затем исправь и исходный манифест.","kubectl get endpointslices -n dev -l kubernetes.io/service-name=billing\nkubectl rollout undo deployment/billing -n dev\nkubectl rollout status deployment/billing -n dev"]],"instructions":["Вводи по одной команде в указанном порядке. Терминал покажет учебный результат после каждого шага.","Если не помнишь синтаксис, открой «Подсказку» или введи help. В примере выше используются другие имена и окружение."]},{"title":"Перенеси Route в Ingress","brief":"На целевом кластере есть IngressClass edge. Перенеси hostname из Route, направь / в Service orders на порт http и используй выданный Secret orders-tls.","theory":"Ingress задаёт маршрутизацию HTTP(S), а трафик обрабатывает Ingress controller. Пример переносит Route с edge TLS. При passthrough или re-encrypt нужно отдельно проверить возможности контроллера и режим TLS.","hint":"Ingress v1 требует pathType. Бэкенд указывает на порт Service, не на containerPort.","solution":"apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: orders\nspec:\n  ingressClassName: edge\n  tls:\n    - hosts:\n        - orders.example.test\n      secretName: orders-tls\n  rules:\n    - host: orders.example.test\n      http:\n        paths:\n          - path: /\n            pathType: Prefix\n            backend:\n              service:\n                name: orders\n                port:\n                  name: http","context":"# OpenShift Route\nkind: Route\nspec:\n  host: orders.example.test\n  to:\n    kind: Service\n    name: orders\n  port:\n    targetPort: http\n  tls:\n    termination: edge\n\n# Service\nports:\n  - name: http\n    port: 80\n    targetPort: 8080","type":"edit","fail":"apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: orders\nspec:\n  ingressClassName: nginx\n  tls:\n    - hosts:\n        - orders.example.test\n      secretName: default-tls\n  rules:\n    - host: orders.example.test\n      http:\n        paths:\n          - path: /\n            backend:\n              service:\n                name: orders\n                port:\n                  number: 8080","fix":[{"pattern":"^  ingressClassName:\\s*edge\\s*$","message":"Выбери IngressClass edge."},{"pattern":"^      secretName:\\s*orders-tls\\s*$","message":"Укажи orders-tls."},{"pattern":"^    - host:\\s*orders\\.example\\.test\\s*$","message":"Сохрани исходный hostname."},{"pattern":"^            pathType:\\s*Prefix\\s*$","message":"Добавь pathType: Prefix."},{"pattern":"^                name:\\s*orders\\s*\\n                port:\\s*\\n                  (?:name:\\s*http|number:\\s*80)\\s*$","message":"Бэкенд должен использовать orders и его Service-порт http (80)."}],"guide":[["Сначала разложи Route по частям","В Route найди адрес сайта, имя Service, порт и режим TLS. В Ingress hostname идёт в spec.rules и spec.tls.hosts. Обработку запроса выполняет контроллер выбранного IngressClass. Для TLS на краю заранее нужен Secret с сертификатом."],["Порт берётся у Service","Ingress ведёт запрос в Service. Если Service принимает порт 443 с именем web и передаёт запрос на 8443, в Ingress указывай web или 443. Для всех путей обычно подходит path: / с pathType: Prefix.","backend:\n  service:\n    name: billing\n    port:\n      name: web"]],"instructions":["Используй IngressClass edge.","Сохрани адрес из Route и укажи Secret orders-tls.","Направь / с pathType: Prefix в Service orders на его порт http (80)."],"practiceLabel":"ingress.yaml"},{"title":"Спланируй cutover","brief":"Orders хранит состояние в PostgreSQL. Нужно перенести сервис из OpenShift, проверить новую площадку и иметь возможность вернуться.","theory":"Составь инвентарь: DeploymentConfig → Deployment с отдельной заменой image triggers; Route → Ingress/Gateway при наличии контроллера; SCC → комбинация securityContext и политик admission без автоматического 1:1. Проверь PVC/StorageClass, RBAC, сеть, Registry и внешние интеграции.","hint":"Проверь, где хранятся данные, как работает TLS и как вернутся клиенты после переключения DNS.","choices":[{"question":"Как обойтись с PVC?","answer":"Проверить CSI и перенос данных через согласованный backup/restore","options":["Скопировать YAML PVC и ожидать появления данных","Проверить CSI и перенос данных через согласованный backup/restore","Объявить такой же StorageClass и считать данные восстановленными"]},{"question":"Когда переключать DNS?","answer":"После smoke-тестов, проверки TLS и подготовки отката","options":["До запуска контроллера Ingress","После smoke-тестов, проверки TLS и подготовки отката","Как только Deployment создан"]},{"question":"Как проверять запуск образа?","answer":"Проверить UID, права на каталоги и прослушиваемый порт","options":["Предположить, что настройки SCC переносятся в Kubernetes","Проверить UID, права на каталоги и прослушиваемый порт","Запустить весь workload от root"]}],"type":"choice","guide":[["Начни с инвентаризации","Запиши, где хранятся данные, какие есть PVC, внешние зависимости и правила доступа. Route можно заменить Ingress при подходящем контроллере. Для SCC проверь UID, права файлов и требования политик целевого кластера."],["Раздели копирование и переключение","Манифест PVC описывает запрос на том. Само содержимое переносится отдельно через подходящий механизм. Проверь новый адрес, сертификат и работу API до переключения DNS. Если приложение пишет данные, план отката должен объяснять, как сохранить новые записи."]],"instructions":["Выбери один ответ на каждый вопрос, затем нажми «Проверить»."]}]},{"group":"Docker","level":"Средний","url":"https://docs.docker.com/build/building/multi-stage/","tasks":[{"title":"Multi-stage Dockerfile для .NET","brief":"Собери Orders.Api.dll в SDK stage и запусти как непривилегированный пользователь в ASP.NET runtime stage. В образе есть пользователь app.","theory":"Multi-stage отделяет инструменты сборки от runtime. Чтобы кешировать restore, копируй проектные файлы до основного кода. Этот пример предполагает один Orders.Api.csproj в корне.","hint":"Посмотри на FROM, --from=build и ENTRYPOINT. EXPOSE сообщает ожидаемый порт, а публикация делается в docker run.","solution":"FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build\nWORKDIR /src\nCOPY Orders.Api.csproj ./\nRUN dotnet restore Orders.Api.csproj\nCOPY . .\nRUN dotnet publish Orders.Api.csproj -c Release -o /out --no-restore\n\nFROM mcr.microsoft.com/dotnet/aspnet:8.0\nWORKDIR /app\nCOPY --from=build /out .\nENV ASPNETCORE_HTTP_PORTS=8080\nEXPOSE 8080\nUSER app\nENTRYPOINT [\"dotnet\", \"Orders.Api.dll\"]","context":"Linux, .NET 8, one project. Контейнер принимает HTTP на 8080.","type":"edit","fail":"FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build\nWORKDIR /src\nCOPY Orders.Api.csproj ./\nRUN dotnet restore Orders.Api.csproj\nCOPY . .\nRUN dotnet publish Orders.Api.csproj -c Release -o /out --no-restore\n\nFROM mcr.microsoft.com/dotnet/sdk:8.0\nWORKDIR /app\nCOPY . .\nENV ASPNETCORE_HTTP_PORTS=8080\nEXPOSE 80\nUSER root\nENTRYPOINT [\"dotnet\", \"Orders.Api\"]","fix":[{"pattern":"^FROM mcr\\.microsoft\\.com/dotnet/aspnet:8\\.0(?:\\s+AS\\s+\\w+)?\\s*$","message":"В финальном слое нужен aspnet:8.0."},{"pattern":"^COPY\\s+--from=build\\s+/out/?\\s+\\./?\\s*$","message":"Скопируй артефакты из /out стадии build."},{"pattern":"^EXPOSE\\s+8080\\s*$","message":"Согласуй EXPOSE с портом 8080."},{"pattern":"^USER\\s+(?:app|1654)\\s*$","message":"Укажи непривилегированного пользователя app или его UID."},{"pattern":"^ENTRYPOINT\\s*\\[\\s*\"dotnet\"\\s*,\\s*\"Orders\\.Api\\.dll\"\\s*\\]\\s*$","message":"Запусти Orders.Api.dll через dotnet."}],"guide":[["Что происходит на каждой стадии","В первой стадии нужен SDK для restore и publish. Во второй достаточно ASP.NET runtime. COPY --from берёт готовую сборку из первой стадии, а имя DLL в ENTRYPOINT должно совпасть с результатом сборки.","FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build\n# dotnet publish ... -o /out\nFROM mcr.microsoft.com/dotnet/aspnet:8.0\nCOPY --from=build /out ."],["Как запустить контейнер","Порт приложения задаётся самим приложением или его окружением. EXPOSE документирует порт контейнера. USER задаёт пользователя процесса. В этом упражнении runtime-образ уже содержит пользователя app."]],"instructions":["В финальной стадии используй ASP.NET runtime образ версии 8.0.","Скопируй готовую сборку из /out стадии build.","Объяви порт 8080, задай пользователя app и запусти Orders.Api.dll."],"practiceLabel":"Dockerfile"},{"title":"Порт контейнера и smoke-тест","brief":"Собери orders:dev, запусти контейнер orders-dev в фоне с портом 9090 на хосте и 8080 внутри, затем проверь /health/ready.","theory":"Image — артефакт сборки. Container — запущенный экземпляр. Порядок портов в -p: host:container. curl проверяет путь клиента, docker logs показывает, что сообщает приложение.","hint":"Поддерживается -p 9090:8080 и -p 127.0.0.1:9090:8080.","steps":[["docker build -t orders:dev .","Successfully tagged orders:dev"],["docker run -d --name orders-dev -p 9090:8080 orders:dev","74ba3d79f126"],["curl -f http://localhost:9090/health/ready","Healthy"]],"extra":[["docker logs orders-dev","Now listening on: http://[::]:8080"],["docker ps","orders-dev   Up   127.0.0.1:9090->8080/tcp"]],"type":"term","guide":[["Образ и контейнер","Сначала docker build создаёт образ и даёт ему тег. Затем docker run создаёт из него запущенный контейнер. У образа и контейнера разные имена.","docker build -t billing:dev .\ndocker run -d --name billing-dev -p 7070:8080 billing:dev"],["Читай публикацию порта слева направо","В -p 7070:8080 слева порт компьютера, справа порт контейнера. Проверяй адрес хоста. Если HTTP-запрос не проходит, посмотри docker ps и docker logs.","curl -f http://localhost:7070/health/ready"]],"instructions":["Вводи по одной команде в указанном порядке. Терминал покажет учебный результат после каждого шага.","Если не помнишь синтаксис, открой «Подсказку» или введи help. В примере выше используются другие имена и окружение."]}]},{"group":"CI/CD","level":"Средний","url":"https://docs.gitlab.com/ci/yaml/","tasks":[{"title":"Останови деплой при падении тестов","brief":"Исправь фрагмент GitLab CI. Deploy зависит от тестов и сборки, а образ берётся из registry по $CI_COMMIT_SHA. Deploy разрешён только из default branch.","theory":"CI проверяет код и собирает артефакт. CD продвигает тот же образ по средам. Тег SHA позволяет связать версию с коммитом, но registry должен защищать его от перезаписи. Для строгой неизменяемости используй digest.","hint":"В needs перечисли build и test. rules должна проверить CI_COMMIT_BRANCH. В Helm передай image.tag.","solution":"deploy:\n  stage: deploy\n  needs: [test, build]\n  rules:\n    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'\n  script:\n    - helm upgrade --install orders ./orders -n staging --set-string image.tag=\"$CI_COMMIT_SHA\"\n    - kubectl rollout status deployment/orders -n staging --timeout=120s","context":"В пайплайне уже есть test и build. Build публикует образ с тегом CI_COMMIT_SHA. Kube-context и registry настроены.","type":"edit","fail":"deploy:\n  stage: deploy\n  needs: [build]\n  rules:\n    - when: always\n  script:\n    - helm upgrade --install orders ./orders -n staging --set-string image.tag=latest\n    - kubectl rollout status deployment/orders -n staging --timeout=120s","fix":[{"pattern":"^  needs:\\s*(?:\\[\\s*(?:test\\s*,\\s*build|build\\s*,\\s*test)\\s*\\]|\\n    - (?:test\\n    - build|build\\n    - test))\\s*$","message":"Укажи зависимости от test и build."},{"pattern":"^    - if:\\s*['\"]?\\$CI_COMMIT_BRANCH\\s*==\\s*\\$CI_DEFAULT_BRANCH['\"]?\\s*$","message":"Ограничь deploy default branch."},{"pattern":"image\\.tag=['\"]?\\$\\{?CI_COMMIT_SHA\\}?['\"]?\\s*$","message":"Передай тег $CI_COMMIT_SHA."}],"guide":[["От чего зависит deploy","В GitLab CI needs задаёт зависимости между заданиями. Если deploy указывает только build, он может стартовать, пока test ещё идёт. rules определяет, в каких пайплайнах задание появляется.","needs: [unit, package]\nrules:\n  - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'"],["Как связать деплой со сборкой","Build публикует образ с тегом коммита. При deploy передай этот тег в чарт. --set-string сохраняет значение строкой. Для строгой идентификации артефакта между окружениями можно использовать digest."]],"instructions":["Перечисли test и build в needs.","Проверь в rules, что ветка совпадает с CI_DEFAULT_BRANCH.","Передай CI_COMMIT_SHA в image.tag."],"practiceLabel":".gitlab-ci.yml · фрагмент"},{"title":"Что продвигать в production","brief":"Staging прошёл тесты. Теперь подготовь production deploy и план возврата.","theory":"Продвигай уже проверенный образ, меняя настройки окружения через values. Для prod ограничь права деплоя и добавь защищённое окружение. Миграции БД могут пережить rollback приложения, поэтому нужна совместимость схемы.","hint":"Представь, что новая версия уже записала данные. Откат контейнера не восстанавливает прежнюю схему таблиц.","choices":[{"question":"Как получить артефакт для prod?","answer":"Использовать тот же image digest, что в staging","options":["Пересобрать Dockerfile из main","Использовать тот же image digest, что в staging","Потянуть latest"]},{"question":"Когда выкатывать несовместимую миграцию?","answer":"Разбить изменения на совместимые шаги и проверить план отката","options":["Выполнять DROP в livenessProbe","Разбить изменения на совместимые шаги и проверить план отката","Положиться только на helm rollback"]},{"question":"Где хранить доступ к prod?","answer":"В защищённом окружении CI с минимальными правами","options":["В values.yaml в открытом виде","В защищённом окружении CI с минимальными правами","В логах job"]}],"type":"choice","guide":[["Продвигай один артефакт","Если staging проверил конкретный digest, production должен получить тот же образ. Настройки среды вынеси в values. Проверь, кто может запускать production job и какие права получит runner."],["Откат приложения и откат данных","Предыдущая версия приложения должна уметь работать со схемой данных после обновления. При сложной миграции сначала добавь совместимую структуру, переведи приложение и только потом убирай старую."]],"instructions":["Выбери один ответ на каждый вопрос, затем нажми «Проверить»."]}]},{"group":"Terraform","level":"С основ","url":"https://developer.hashicorp.com/terraform/cli/commands/plan","tasks":[{"title":"От init до apply с сохранённым планом","brief":"У тебя есть учебный main.tf с сетью и подсетью. Инициализируй каталог, проверь конфигурацию, сохрани и прочитай план lab.tfplan, затем примени его в симуляторе.","theory":"Provider переводит HCL в вызовы API. Resource описывает желаемый объект. State связывает адреса ресурсов с объектами. План показывает ожидаемые изменения, apply выполняет их. Общему проекту нужен защищённый backend с блокировкой, если backend её поддерживает.","hint":"Используй terraform plan -out=lab.tfplan и terraform show lab.tfplan. Передай тот же файл в apply.","steps":[["terraform init","Terraform has been successfully initialized!"],["terraform validate","Success! The configuration is valid."],["terraform plan -out=lab.tfplan","Plan: 2 to add, 0 to change, 0 to destroy.\nSaved the plan to: lab.tfplan"],["terraform show lab.tfplan","+ yandex_vpc_network.lab\n+ yandex_vpc_subnet.app (10.10.1.0/24)"],["terraform apply lab.tfplan","Apply complete! Resources: 2 added, 0 changed, 0 destroyed."]],"extra":[["terraform state list","Учебное состояние после apply: yandex_vpc_network.lab, yandex_vpc_subnet.app"]],"type":"term","guide":[["Четыре понятия до первой команды","HCL описывает желаемое состояние. Provider работает с API платформы. Resource описывает объект, например сеть. State связывает запись в конфигурации с уже созданным объектом."],["Как читать процесс Terraform","init подготавливает каталог, validate проверяет конфигурацию, plan показывает изменения. Сохрани план в файл, просмотри его через show и передай тот же файл в apply. В этом тренажёре команды моделируются.","terraform init\nterraform validate\nterraform plan -out=review.tfplan\nterraform show review.tfplan\nterraform apply review.tfplan"]],"instructions":["Вводи по одной команде в указанном порядке. Терминал покажет учебный результат после каждого шага.","Если не помнишь синтаксис, открой «Подсказку» или введи help. В примере выше используются другие имена и окружение."]},{"title":"Свяжи subnet с сетью","brief":"Поправь форму HCL. Подсеть должна ссылаться на ID объявленной сети, получить зону из переменной и иметь диапазон 10.10.1.0/24.","theory":"Обращение resource_type.name.attribute создаёт зависимость в графе. var.zone позволяет задавать зону по окружениям. output может вернуть ID ресурса для другого модуля.","hint":"VPC network и subnet — разные объекты. network_id ждёт ID, а не имя сети.","solution":"resource \"yandex_vpc_subnet\" \"app\" {\n  name           = \"app\"\n  zone           = var.zone\n  network_id     = yandex_vpc_network.lab.id\n  v4_cidr_blocks = [\"10.10.1.0/24\"]\n}","context":"resource \"yandex_vpc_network\" \"lab\" {\n  name = \"lab\"\n}\nvariable \"zone\" {\n  type    = string\n  default = \"ru-central1-a\"\n}","type":"edit","fail":"resource \"yandex_vpc_subnet\" \"app\" {\n  name           = \"app\"\n  zone           = \"default\"\n  network_id     = \"lab\"\n  v4_cidr_blocks = [\"10.10.1.5/24\"]\n}","fix":[{"pattern":"^\\s*zone\\s*=\\s*var\\.zone\\s*$","message":"Укажи var.zone."},{"pattern":"^\\s*network_id\\s*=\\s*yandex_vpc_network\\.lab\\.id\\s*$","message":"Сошлись на ID ресурса yandex_vpc_network.lab."},{"pattern":"^\\s*v4_cidr_blocks\\s*=\\s*\\[\\s*\"10\\.10\\.1\\.0/24\"\\s*\\]\\s*$","message":"Укажи CIDR сети 10.10.1.0/24."}],"guide":[["Ссылка на ресурс создаёт зависимость","Запись yandex_vpc_network.demo.id читает идентификатор сети demo. Terraform видит связь и может создать сеть раньше подсети. Текст \"demo\" — просто строка, он не становится идентификатором."],["Что относится к сети, а что к подсети","Сеть объединяет подсети. Подсеть задаёт зону и диапазон адресов. Если зона меняется по окружениям, используй var с именем переменной. Для 10.20.1.0/24 запись начинается с адреса сети 10.20.1.0.","zone = var.region_zone\nnetwork_id = yandex_vpc_network.demo.id\nv4_cidr_blocks = [\"10.20.1.0/24\"]"]],"instructions":["Задай зону через var.zone.","Возьми идентификатор из ресурса yandex_vpc_network.lab.","Укажи подсеть 10.10.1.0/24."],"practiceLabel":"main.tf · фрагмент"},{"title":"Прочитай план с заменой","brief":"Plan показывает -/+ для ресурса базы данных. Данные нужны, окружение production.","theory":"Символ + означает создание, ~ изменение на месте, - удаление, а -/+ удаление и создание. Проверь строку forces replacement, причины изменения и последствия для зависимостей. State и сохранённые планы могут содержать чувствительные данные.","hint":"Проанализируй replacement и проверь backup/restore до применения.","choices":[{"question":"Что видно из -/+?","answer":"Terraform собирается заменить ресурс","options":["Объект лишь переименован в state","Terraform собирается заменить ресурс","Изменение пройдёт только в памяти"]},{"question":"Что сделать дальше?","answer":"Проверить причину, резервную копию и вариант без потери данных","options":["Запустить apply -auto-approve","Проверить причину, резервную копию и вариант без потери данных","Удалить state и повторить plan"]}],"type":"choice","guide":[["Прочитай обозначения в плане","Плюс означает создание, тильда — обновление на месте, минус — удаление. Значок -/+ означает удаление с последующим созданием. В деталях ищи поле, которое требует замены.","-/+ resource \"example_database\" \"orders\" {\n  ~ zone = \"zone-a\" -> \"zone-b\" # forces replacement\n}"],["Проверь последствия до apply","При замене базы выясни, где лежат данные, сохранится ли доступ и как проверяется восстановление. План можно остановить и пересмотреть конфигурацию или выбрать другой способ переноса."]],"instructions":["Выбери один ответ на каждый вопрос, затем нажми «Проверить»."]}]},{"group":"Yandex Cloud","level":"С основ","url":"https://yandex.cloud/en/docs/managed-kubernetes/concepts/","tasks":[{"title":"Спроектируй площадку для orders","brief":"Сервис доступен через HTTPS. Ноды в приватной подсети, образы из приватного registry, релиз из CI.","theory":"Cloud → folder → ресурсы. VPC связывает подсети. Security groups ограничивают трафик. Managed Kubernetes управляет control plane, workloads запускаются на node groups. IAM и сервисные аккаунты дают доступ к облачным ресурсам. Для HTTP-трафика выбирают поддерживаемую интеграцию с балансировщиком и контроллером.","hint":"Раздели публичный путь клиента, приватную сеть нод и идентичности CI/нод.","choices":[{"question":"Где будут ноды?","answer":"В node group в приватной подсети VPC","options":["В Object Storage","В node group в приватной подсети VPC","Внутри DNS-зоны"]},{"question":"Как дать доступ на pull?","answer":"Настроить доступ на чтение registry для нод или workload по схеме проекта","options":["Использовать owner-ключ для всех задач","Настроить доступ на чтение registry для нод или workload по схеме проекта","Открыть registry всему интернету"]},{"question":"Как клиент попадёт в API?","answer":"DNS → L7-балансировщик/Ingress → Service → Pods","options":["DNS → Kubernetes API endpoint","DNS → L7-балансировщик/Ingress → Service → Pods","DNS → Object Storage → node group"]}],"type":"choice","guide":[["Разложи облако по ролям","Каталог группирует облачные ресурсы. VPC и подсети задают сеть, группы безопасности — допустимые соединения. В Managed Kubernetes control plane управляет кластером, а группы нод запускают приложения."],["Продумай две независимые линии","Клиент идёт через DNS и балансировщик к приложению. Ноды отдельно получают образ из registry. Для этого им нужны сеть и права на чтение. Проверь также отдельный доступ CI к Kubernetes API.","Клиент → DNS → балансировщик / Ingress → Service → Pod\nНоды   → приватный Container Registry"]],"instructions":["Выбери один ответ на каждый вопрос, затем нажми «Проверить»."]},{"title":"От облачного CLI до kube-context","brief":"Учебный CLI уже авторизован, кластер orders-k8s в выбранном каталоге. Найди его, добавь credentials для внешнего endpoint и проверь доступ.","theory":"Получение kubeconfig задаёт параметры доступа к Kubernetes API. IAM даёт права на ресурсы облака, Kubernetes RBAC управляет действиями в кластере. Для приватного endpoint требуется сетевой доступ к нему.","hint":"Команды начинаются с yc managed-kubernetes cluster. Для get-credentials укажи --name и --external.","steps":[["yc managed-kubernetes cluster list","NAME         STATUS    HEALTH\norders-k8s   RUNNING   HEALTHY"],["yc managed-kubernetes cluster get-credentials --name orders-k8s --external","Context yc-orders-k8s added to kubeconfig."],["kubectl config current-context","yc-orders-k8s"],["kubectl get nodes","orders-node-a   Ready\norders-node-b   Ready"]],"extra":[],"type":"term","guide":[["Из облачного CLI в Kubernetes","yc находит облачный кластер. get-credentials добавляет контекст в kubeconfig. Затем kubectl обращается к API этого кластера. Внешний endpoint должен быть включён и доступен из твоей сети.","yc managed-kubernetes cluster list\nyc managed-kubernetes cluster get-credentials --name demo-k8s --external\nkubectl config current-context"],["Вход и права — отдельные проверки","IAM даёт доступ к облачным ресурсам. Kubernetes RBAC определяет, что можно делать после входа в кластер. Перед деплоем проверь текущий контекст и то, что API отвечает."]],"instructions":["Вводи по одной команде в указанном порядке. Терминал покажет учебный результат после каждого шага.","Если не помнишь синтаксис, открой «Подсказку» или введи help. В примере выше используются другие имена и окружение."]}]},{"group":"Selectel","level":"С основ","url":"https://docs.selectel.ru/en/managed-kubernetes/","tasks":[{"title":"Собери облачную схему","brief":"Выбери компоненты Selectel для API с контейнерами, внешним трафиком, секретами и постоянным хранилищем.","theory":"На учебной схеме проект объединяет ресурсы и права. Для приложений используй Managed Kubernetes и группы нод. Внешний трафик приходит через настроенный балансировщик и выбранный контроллер. Для PVC заранее проверь доступные StorageClass. Object Storage подходит для резервных копий и объектов через S3 API.","hint":"Виртуальная машина, блочный том и S3 bucket дают разные интерфейсы. Ingress требует контроллера.","choices":[{"question":"Чем принимать внешний HTTP(S)?","answer":"Балансировщиком и настроенным Ingress controller","options":["Файлом kubeconfig","Балансировщиком и настроенным Ingress controller","PVC"]},{"question":"Что выбрать для файлового тома в Pod?","answer":"PVC с поддерживаемым StorageClass","options":["S3 bucket без дополнительной интеграции","PVC с поддерживаемым StorageClass","IAM-роль"]},{"question":"Куда можно складывать резервные копии?","answer":"В Object Storage с ограниченным доступом","options":["В образ контейнера","В Object Storage с ограниченным доступом","В Secret Kubernetes без ограничения размеров"]},{"question":"Как начать работу из kubectl?","answer":"Получить kubeconfig из панели и проверить context и доступ","options":["Передать пароль от панели в команду kubectl","Получить kubeconfig из панели и проверить context и доступ","Использовать kubeconfig от другого облака"]}],"type":"choice","guide":[["У каждого ресурса своя работа","Managed Kubernetes даёт кластер и группы рабочих нод. Балансировщик и Ingress controller принимают внешний трафик. PVC через StorageClass запрашивает том для Pod. Object Storage даёт доступ к объектам через S3 API."],["С чего начать подключение","Создай или выбери проект, получи kubeconfig целевого кластера из панели и проверь контекст. Затем выясни, какие StorageClass и IngressClass есть на площадке. От этого зависят манифесты приложения."]],"instructions":["Выбери один ответ на каждый вопрос, затем нажми «Проверить»."]},{"title":"Проверь новый кластер Selectel","brief":"В панели уже скачан kubeconfig в ./selectel.yaml. Проверь контекст, ноды, StorageClass и права на создание Deployment в staging.","theory":"Получение kubeconfig — отдельный шаг от настройки приложений. Для миграции сравни сеть, StorageClass, IngressClass, registry и политики доступа целевого кластера.","hint":"Добавь --kubeconfig ./selectel.yaml к каждой команде. Для проверки прав используй kubectl auth can-i.","steps":[["kubectl --kubeconfig ./selectel.yaml config current-context","selectel-orders"],["kubectl --kubeconfig ./selectel.yaml get nodes","worker-01   Ready\nworker-02   Ready"],["kubectl --kubeconfig ./selectel.yaml get storageclass","NAME                    PROVISIONER\nlab-block (default)     cinder.csi.openstack.org"],["kubectl --kubeconfig ./selectel.yaml auth can-i create deployments -n staging","yes"]],"extra":[],"type":"term","guide":[["Явно укажи файл доступа","Если на компьютере несколько кластеров, --kubeconfig позволяет выбрать файл для отдельной команды. Начни с current-context, затем проверь, отвечают ли ноды.","kubectl --kubeconfig ./demo.yaml config current-context\nkubectl --kubeconfig ./demo.yaml get nodes"],["Отдельно проверь хранилище и права","get storageclass показывает способы выделения томов. auth can-i проверяет, позволяет ли твой доступ выполнить конкретное действие в namespace.","kubectl --kubeconfig ./demo.yaml get storageclass\nkubectl --kubeconfig ./demo.yaml auth can-i create deployments -n dev"]],"instructions":["Вводи по одной команде в указанном порядке. Терминал покажет учебный результат после каждого шага.","Если не помнишь синтаксис, открой «Подсказку» или введи help. В примере выше используются другие имена и окружение."]}]}];
+const lessons = groups.flatMap(({group,level,url,tasks}) => tasks.map(task => ({group,level,url,...task})));
+const byId = id => document.getElementById(id);
+const newElement = (tag, text) => {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  return element;
+};
+let completed;
+try { completed = new Set(JSON.parse(localStorage.getItem('devops-practice-v2') || '[]').filter(i => Number.isInteger(i) && lessons[i])); }
+catch { completed = new Set(); }
+const drafts = new Map();
+let active = 0;
+
+function renderNavigation() {
+  byId('progress').textContent = 'Выполнено ' + completed.size + ' из ' + lessons.length + ' заданий';
+  byId('catalog').replaceChildren();
+  let index = 0;
+  for (const group of groups) {
+    const section = newElement('section');
+    section.append(newElement('h3',group.group));
+    for (const task of group.tasks) {
+      const link = newElement('a',task.title);
+      link.href = '#lab-' + (index + 1);
+      if (active === index) link.setAttribute('aria-current','location');
+      if (completed.has(index)) {
+        const mark = newElement('span','✓');
+        mark.setAttribute('aria-label','Выполнено');
+        link.append(mark);
+      }
+      section.append(link);
+      index++;
+    }
+    byId('catalog').append(section);
+  }
+}
+
+function feedback(message, ok = false) {
+  byId('feedback').textContent = message;
+  byId('feedback').classList.toggle('ok',ok);
+}
+function pass(message) {
+  completed.add(active);
+  try { localStorage.setItem('devops-practice-v2',JSON.stringify([...completed])); } catch {}
+  renderNavigation();
+  feedback(message,true);
+}
+function addCheck(parent, action) {
+  const button = newElement('button','Проверить');
+  button.type = 'button';
+  button.addEventListener('click',action);
+  parent.append(button);
+}
+
+function checkDeployment(source) {
+  const errors = [];
+  const lines = source.split('\n')
+    .map(line => line.replace(/(?:^| +)#.*$/, '').trimEnd())
+    .filter(Boolean);
+
+  // Check the fields this exercise teaches, rather than requiring a formatting style.
+  function findField(key, rows = lines) {
+    const pattern = new RegExp('^( *)' + key + ': *(.*)$');
+    const matches = rows.flatMap((row, index) => {
+      const match = pattern.exec(row);
+      return match ? [{ index, indent: match[1].length, value: match[2] }] : [];
+    });
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  function children(rows, field) {
+    if (!field) return [];
+    const nested = [];
+    for (const line of rows.slice(field.index + 1)) {
+      if (line.search(/\S/) <= field.indent) break;
+      nested.push(line);
+    }
+    return nested;
+  }
+
+  const replicas = findField('replicas')?.value;
+  if (!/^\{\{\s*\.Values\.replicaCount\s*\}\}$/.test(replicas ?? '')) {
+    errors.push('replicas: после рендера должно быть целое число. Проверь ключ replicaCount и убери внешние кавычки.');
+  }
+
+  const image = findField('image')?.value ?? '';
+  const imageExpression = image.replace(/^(["'])(.*)\1$/, '$2');
+  if (!/^\{\{\s*\.Values\.image\.repository\s*\}\}:\{\{\s*\.Values\.image\.tag\s*\}\}$/.test(imageExpression)) {
+    errors.push('image: нужны .Values.image.repository и .Values.image.tag через двоеточие без пробелов вокруг него. Кавычки вокруг всего имени — по выбору.');
+  }
+
+  const readiness = findField('readinessProbe');
+  const probeRows = children(lines, readiness);
+  const request = findField('httpGet', probeRows);
+  const requestRows = children(probeRows, request);
+  const path = findField('path', requestRows);
+  const port = findField('port', requestRows);
+  if (!request || readiness.value || request.value || !path || !port || path.indent !== port.indent ||
+      requestRows.some(line => line.search(/\S/) !== path.indent) ||
+      probeRows.some(line => line.search(/\S/) < request.indent)) {
+    errors.push('httpGet: поставь path и port на один уровень, глубже строки httpGet. Проверь, что отступы сделаны пробелами.');
+  } else {
+    if (!/^(?:\/health\/ready|"\/health\/ready"|'\/health\/ready')$/.test(path.value)) {
+      errors.push('path: используй /health/ready из Program.cs.');
+    }
+    if (!/^(?:http|"http"|'http'|8080)$/.test(port.value)) {
+      errors.push('port: укажи http или число 8080. Запись "8080" строкой означает имя порта.');
+    }
+  }
+  return errors;
+}
+
+function renderEditor(task, panel) {
+  const label = newElement('label', task.practiceLabel ?? 'Файл для исправления');
+  label.htmlFor = 'file-editor';
+  const editor = newElement('textarea');
+  editor.id = 'file-editor';
+  editor.spellcheck = false;
+  editor.value = drafts.get(active) ?? task.fail;
+  editor.addEventListener('input',() => drafts.set(active,editor.value));
+  panel.append(label,editor);
+  addCheck(panel,() => {
+    const lines = editor.value.replace(/\r/g,'').replace(/\n[ \t]*#.*(?=\n|$)/g,'');
+    const errors = task.semantic === 'deployment' ? checkDeployment(lines) :
+      task.fix.filter(({pattern}) => !new RegExp(pattern,'m').test(lines)).map(({message}) => message);
+    if (errors.length) feedback(errors.join('\n\n'));
+    else pass('Условия задания выполнены. Сравни результат с решением.');
+  });
+}
+
+function renderChoices(task, panel) {
+  const fields = task.choices.map(({question, options}, i) => {
+    const label = newElement('label',question);
+    const select = newElement('select');
+    select.id = 'choice-' + i;
+    label.htmlFor = select.id;
+    const placeholder = newElement('option','Выбери ответ');
+    placeholder.value = '';
+    select.append(placeholder);
+    const ordered = options.slice(i % options.length).concat(options.slice(0,i % options.length));
+    for (const option of ordered) select.append(newElement('option',option));
+    panel.append(label,select);
+    return select;
+  });
+  addCheck(panel,() => {
+    const wrong = fields.flatMap((field,i) => field.value === task.choices[i].answer ? [] : [task.choices[i].question]);
+    if (wrong.length) feedback('Проверь ответы на эти вопросы:\n' + wrong.map(question => '• ' + question).join('\n'));
+    else pass('Все решения подходят для этого сценария.');
+  });
+}
+
+const aliases = {
+  '--namespace':'-n','--values':'-f','--publish':'-p','--detach':'-d','--tag':'-t',
+  'po':'pods','pod':'pods','node':'nodes','sc':'storageclass','endpointslice':'endpointslices'
+};
+
+function commandSignature(raw) {
+  const tokens = raw.trim().match(/"[^"]*"|'[^']*'|[^\s]+/g) || [];
+  const positional = [];
+  const flags = [];
+  const valueFlags = new Set(['-n','-f','-t','-p','-l','--name','--kubeconfig','-out']);
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i].replace(/^(['"])(.*)\1$/,'$2');
+    if (token === '-fsS' || token === '-fs') { flags.push('-f'); continue; }
+    if (!token.startsWith('-')) {
+      positional.push(aliases[token] || token.replace(/^deploy\//,'deployment/').replace('http://127.0.0.1:','http://localhost:'));
+      continue;
+    }
+    const [flag, ...valueParts] = token.split('=');
+    const key = aliases[flag] || flag;
+    if (valueFlags.has(key) && !(key === '-f' && positional[0] === 'curl')) {
+      const value = valueParts.length ? valueParts.join('=') : tokens[++i] || '';
+      flags.push(key + '=' + value.replace(/^(['"])(.*)\1$/,'$2').replace(/^127\.0\.0\.1:(?=9090:8080$)/,''));
+    } else if (!(positional[0] === 'curl' && ['-s','-S'].includes(key))) {
+      flags.push(key + (valueParts.length ? '=' + valueParts.join('=') : ''));
+    }
+  }
+  return positional.join(' ') + '|' + flags.sort().join(' ');
+}
+
+function renderTerminal(task, panel) {
+  const transcript = newElement('div','Учебная консоль. Введи help для подсказки или clear для очистки.\n');
+  transcript.className = 'terminal';
+  transcript.setAttribute('role','log');
+  const label = newElement('label','Команда');
+  label.htmlFor = 'command';
+  const form = newElement('form');
+  form.className = 'command';
+  const input = newElement('input');
+  input.id = 'command';
+  input.autocomplete = 'off';
+  input.autocapitalize = 'off';
+  input.spellcheck = false;
+  input.placeholder = 'Введи команду и нажми Enter';
+  const submit = newElement('button','Выполнить');
+  submit.type = 'submit';
+  form.append(input,submit);
+  panel.append(transcript,label,form);
+  let step = 0;
+  const history = [];
+  let historyCursor = 0;
+
+  function append(line) {
+    transcript.append(document.createTextNode(line + '\n'));
+    transcript.scrollTop = transcript.scrollHeight;
+  }
+  input.addEventListener('keydown',event => {
+    if (!['ArrowUp','ArrowDown'].includes(event.key) || !history.length) return;
+    event.preventDefault();
+    historyCursor = Math.max(0,Math.min(history.length,historyCursor + (event.key === 'ArrowUp' ? -1 : 1)));
+    input.value = history[historyCursor] ?? '';
+  });
+  form.addEventListener('submit',event => {
+    event.preventDefault();
+    const command = input.value.trim();
+    if (!command) return;
+    input.value = '';
+    history.push(command);
+    historyCursor = history.length;
+    if (command === 'clear') { transcript.textContent = ''; return; }
+    append('$ ' + command);
+    const signature = commandSignature(command);
+    const expected = task.steps[step];
+    if (command === 'help') {
+      append(expected ? task.hint + '\nТекущая операция: ' + expected[0].split(' ').filter(word => !word.startsWith('-')).slice(0,3).join(' ') : 'Сценарий завершён.');
+    } else if (expected && signature === commandSignature(expected[0])) {
+      append(expected[1]);
+      step++;
+      if (step === task.steps.length) pass('Сценарий завершён. Все шаги выполнены.');
+      else feedback('Выполнено шагов ' + step + ' из ' + task.steps.length + '.');
+    } else {
+      const prior = task.steps.slice(0,step).find(([cmd]) => signature === commandSignature(cmd));
+      const extra = task.extra.find(([cmd]) => signature === commandSignature(cmd));
+      const future = task.steps.slice(step + 1).some(([cmd]) => signature === commandSignature(cmd));
+      if (prior) append('Этот шаг уже пройден.');
+      else if (extra && step >= (task.group === 'Docker' ? 2 : task.steps.length)) append(extra[1]);
+      else if (extra || future) append('Сначала выполни предыдущий шаг сценария.');
+      else append('Команда или параметры не подходят для этого шага. Проверь подсказку.');
+    }
+    input.focus();
+  });
+}
+
+function render(focus = false) {
+  const match = location.hash.match(/^#lab-(\d+)$/);
+  const requested = match ? Number(match[1]) - 1 : 0;
+  active = lessons[requested] ? requested : 0;
+  const task = lessons[active];
+  renderNavigation();
+  for (const [key,value] of Object.entries({title:task.title,level:task.group + ' · ' + task.level,brief:task.brief,theory:task.theory,hint:task.hint})) {
+    byId(key).textContent = value;
+  }
+  byId('source').href = task.url;
+  const walkthrough = byId('walkthrough');
+  walkthrough.replaceChildren();
+  for (const [heading, explanation, example] of task.guide) {
+    const step = newElement('section');
+    step.className = 'guide-step';
+    step.append(newElement('h4', heading), newElement('p', explanation));
+    if (example) step.append(newElement('pre', example));
+    walkthrough.append(step);
+  }
+  const instructions = byId('instructions');
+  instructions.replaceChildren(...task.instructions.map(instruction => newElement('li', instruction)));
+  byId('solution-note').hidden = !task.explanation;
+  byId('solution-note').textContent = task.explanation ?? '';
+  byId('context').hidden = !task.context;
+  byId('context-code').textContent = task.context ?? '';
+  byId('hint-box').open = false;
+  byId('solution-box').open = false;
+  byId('solution').textContent = task.solution ?? (task.type === 'term'
+    ? task.steps.map(([cmd]) => cmd).join('\n')
+    : task.choices.map(({question,answer}) => question + '\n' + answer).join('\n\n'));
+  feedback('');
+  const panel = byId('exercise');
+  panel.replaceChildren();
+  ({edit:renderEditor,term:renderTerminal,choice:renderChoices})[task.type](task,panel);
+  byId('next').hidden = active + 1 >= lessons.length;
+  if (focus) byId('title').focus();
+}
+byId('next').addEventListener('click',() => { location.hash = 'lab-' + (active + 2); });
+byId('reset').addEventListener('click',() => { drafts.delete(active); render(); });
+window.addEventListener('hashchange',() => render(true));
+render();
+</script>
+</body>
+</html>
