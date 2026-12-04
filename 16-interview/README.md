@@ -25,3 +25,4 @@
 Пример «под в CrashLoopBackOff»: `kubectl get pods` → `describe pod` (события, причина выхода) → `logs --previous` → проверить пробы, ресурсы (OOMKilled), конфиги и секреты, образ.
 
 См. также банк вопросов для самопроверки: [mock-bank.md](mock-bank.md) и конспект мок-интервью: [mock-tech.md](mock-tech.md).
+
