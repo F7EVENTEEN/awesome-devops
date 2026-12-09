@@ -4,7 +4,7 @@
 const PX = root.PX;
 const { R, E, pad, pa, hs, resolve, MB, GB } = PX;
 const C = PX.cmds;
-['nc', 'tr'].forEach(x => PX.unsupported.delete(x));
+['nc', 'tr', 'scp', 'rsync'].forEach(x => PX.unsupported.delete(x));
 
 /* ---------- systemctl ---------- */
 const unitName = n => n.replace(/\.service$/, '');
@@ -288,4 +288,16 @@ C.docker = (w, a) => {
 C.podman = C.docker;
 ['docker'].forEach(x => PX.unsupported.delete(x));
 
+})(typeof window !== 'undefined' ? window : globalThis);
+
+(function (root) {
+const PX = root.PX, { R, E, pa, resolve } = PX;
+function send(w, a, name) {
+  const { pos } = pa(a, 'eP'); const dst = pos[pos.length - 1] || ''; const m = /^(?:\w+@)?([\w.-]+):(.*)$/.exec(dst);
+  if (!m) return E(name + ': укажи получателя в виде хост:путь, например backup-srv:/backup/');
+  const h = (w.remoteHosts || {})[m[1]]; if (!h) return E('ssh: Could not resolve hostname ' + m[1] + ': Name or service not known');
+  for (const x of pos.slice(0, -1)) { const p = resolve(w, x); const n = w.fs[p]; if (!n) return E(name + ': ' + x + ': No such file or directory'); PX.under(w, p).filter(k => w.fs[k].t === 'f').forEach(k => { h.files[m[2].replace(/\/$/, '') + '/' + k.split('/').pop()] = w.fs[k].size; }); }
+  return R('');
+}
+PX.cmds.scp = (w, a) => send(w, a, 'scp'); PX.cmds.rsync = (w, a) => send(w, a, 'rsync');
 })(typeof window !== 'undefined' ? window : globalThis);

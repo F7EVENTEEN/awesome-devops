@@ -23,27 +23,19 @@
       <p>Это тренажёр без флагов. Ты получаешь «инцидент» на сервере, ищешь причину в терминале и чинишь. Миссия засчитывается по твоим действиям.</p>
       <ul>
         <li>Терминал это эмулятор: команды работают как на настоящем сервере, но не все. Список команд: <code>help</code>.</li>
-        <li>У каждой миссии есть цель, промежуточные ачивки (они подсказывают направление), три-четыре подсказки и ссылка на теорию.</li>
+        <li>У каждой миссии есть описание сервера, цель, ачивки (они подсказывают направление, но команды ты вспоминаешь сам), подсказки и учебник справа.</li>
         <li>Можно проиграть: удалил данные, положил прод, и миссия начинается заново.</li>
-        <li>Режим экзамена: несколько случайных миссий, таймер, без подсказок.</li>
+        <li>Режим экзамена: несколько случайных миссий, таймер, без подсказок и учебника.</li>
       </ul>
-      <p class="muted">Выбери миссию слева. Это концепт: сейчас миссий мало, дальше будет больше.</p>
+      <p class="muted">Выбери миссию слева.</p>
     </section>
     <section id="mission" class="hidden">
       <div class="card">
         <div class="mhead"><h2 id="m-title"></h2><span id="m-meta" class="pill"></span></div>
+        <p id="m-server" class="server"></p>
         <p id="m-story"></p>
         <p class="goal"><b>Главная цель:</b> <span id="m-goal"></span></p>
-        <div class="cols">
-          <div><h3>Ачивки</h3><ul id="m-steps" class="steps"></ul></div>
-          <div>
-            <h3>Помощь</h3>
-            <div id="m-hints"></div>
-            <button id="btn-hint" class="btn">Подсказка (0)</button>
-            <a id="m-theory" class="btn ghost" target="_blank" rel="noopener">📖 Теория</a>
-            <button id="btn-restart" class="btn ghost">Начать заново</button>
-          </div>
-        </div>
+        <h3>Ачивки</h3><ul id="m-steps" class="steps"></ul>
       </div>
       <div class="term-wrap">
         <div id="term" class="term" tabindex="0" aria-label="Терминал"></div>
@@ -51,6 +43,20 @@
       </div>
     </section>
   </main>
+  <aside id="right" class="right hidden">
+    <div class="rbtns">
+      <button id="btn-hint" class="btn">Подсказка</button>
+      <button id="btn-restart" class="btn ghost">Начать заново</button>
+    </div>
+    <div id="m-hints"></div>
+    <div id="book" class="book">
+      <div class="bookbar">
+        <select id="book-doc" aria-label="Учебник"></select>
+        <select id="book-toc" aria-label="Оглавление"><option value="">Оглавление…</option></select>
+      </div>
+      <article id="book-body" class="md"></article>
+    </div>
+  </aside>
 </div>
 <div id="overlay" class="overlay hidden"><div class="modal" id="modal"></div></div>
 <div id="exambar" class="exambar hidden"></div>
@@ -58,6 +64,7 @@
 <script src="px-sys.js"></script>
 <script src="px-kube.js"></script>
 <script src="missions.js"></script>
+<script src="theory.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

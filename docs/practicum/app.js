@@ -27,8 +27,9 @@ function open(id) {
   cur = M.byId(id); w = PX.startMission(cur); hintN = 0; over = false;
   $('intro').classList.add('hidden'); $('mission').classList.remove('hidden');
   $('m-title').textContent = cur.title; $('m-meta').textContent = cur.track + ' · уровень ' + cur.level;
+  $('m-server').textContent = cur.server || ''; $('m-server').classList.toggle('hidden', !cur.server);
   $('m-story').textContent = cur.story; $('m-goal').textContent = cur.goal;
-  const a = $('m-theory'); a.href = cur.theory.url; a.textContent = '📖 ' + cur.theory.label; a.classList.toggle('hidden', !!exam);
+  $('right').classList.remove('hidden'); $('book').classList.toggle('hidden', !!exam); if (!exam) showDoc(cur.theory.key);
   $('m-hints').innerHTML = ''; $('term').innerHTML = '';
   print('Подключено к ' + w.host + '. Введи help для списка команд.', 'p'); setPrompt();
   refresh(); renderList(); $('cmd').focus();
@@ -36,7 +37,7 @@ function open(id) {
 function refresh() {
   const r = PX.checkMission(cur, w);
   $('m-steps').innerHTML = cur.steps.map((s, i) => '<li class="' + (r.steps[i] ? 'done' : '') + '">' + esc(s.text) + '</li>').join('');
-  const hb = $('btn-hint'); hb.textContent = 'Подсказка (' + hintN + '/' + cur.hints.length + ')'; hb.disabled = !!exam || hintN >= cur.hints.length; hb.classList.toggle('hidden', !!exam);
+  const hb = $('btn-hint'); hb.textContent = 'Подсказка (' + hintN + '/' + cur.hints.length + ')'; hb.disabled = !!exam || hintN >= cur.hints.length; $('btn-restart').classList.toggle('hidden', false); hb.classList.toggle('hidden', !!exam);
   return r;
 }
 function modal(cls, html) { $('modal').className = 'modal ' + cls; $('modal').innerHTML = html; $('overlay').classList.remove('hidden'); over = true; }
@@ -84,8 +85,43 @@ function endExam(timeout) {
   clearInterval(timer); const r = exam.results; const rest = exam.ids.slice(exam.i + (timeout ? 0 : 0)).filter(id => !r.find(x => x.id === id));
   const total = exam.ids.length, ok = r.filter(x => x.won).length;
   modal(ok === total ? 'win' : 'lose', '<h2>Итоги экзамена' + (timeout ? ' (время вышло)' : '') + '</h2><p>Результат: <b>' + ok + ' из ' + total + '</b></p><ul>' + exam.ids.map(id => { const x = r.find(y => y.id === id); return '<li>' + (x && x.won ? '✅' : '❌') + ' ' + esc(M.byId(id).title) + '</li>'; }).join('') + '</ul><button class="btn" id="ex-close">Закрыть</button>');
-  exam = null; $('exambar').classList.add('hidden'); $('ex-close').onclick = () => { closeModal(); renderList(); $('mission').classList.add('hidden'); $('intro').classList.remove('hidden'); };
+  exam = null; $('exambar').classList.add('hidden'); $('ex-close').onclick = () => { closeModal(); renderList(); $('mission').classList.add('hidden'); $('right').classList.add('hidden'); $('intro').classList.remove('hidden'); };
 }
+
+
+/* учебник: мини-рендер markdown */
+function inl(s) {
+  s = esc(s);
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
+  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, t, u) => /^https?:/.test(u) ? '<a href="' + u + '" target="_blank" rel="noopener">' + t + '</a>' : t);
+  return s;
+}
+function md(src) {
+  const L = src.replace(/\r/g, '').split('\n'); let h = '', i = 0, hid = 0;
+  while (i < L.length) {
+    const l = L[i];
+    if (/^```/.test(l)) { let b = []; i++; while (i < L.length && !/^```/.test(L[i])) b.push(L[i++]); i++; h += '<pre><code>' + esc(b.join('\n')) + '</code></pre>'; continue; }
+    const m = /^(#{1,4})\s+(.*)$/.exec(l); if (m) { h += '<h' + m[1].length + ' id="bh' + (hid++) + '">' + inl(m[2]) + '</h' + m[1].length + '>'; i++; continue; }
+    if (/^\|/.test(l) && /^\|?[\s:|-]+\|?\s*$/.test(L[i + 1] || '')) {
+      const row = x => x.replace(/^\||\|$/g, '').split('|').map(c => c.trim()); let t = '<table><tr>' + row(l).map(c => '<th>' + inl(c) + '</th>').join('') + '</tr>'; i += 2;
+      while (i < L.length && /^\|/.test(L[i])) { t += '<tr>' + row(L[i]).map(c => '<td>' + inl(c) + '</td>').join('') + '</tr>'; i++; } h += t + '</table>'; continue;
+    }
+    if (/^\s*([-*]|\d+\.)\s+/.test(l)) { const ord = /^\s*\d+\./.test(l); let t = ord ? '<ol>' : '<ul>'; while (i < L.length && /^\s*([-*]|\d+\.)\s+/.test(L[i])) { t += '<li>' + inl(L[i].replace(/^\s*([-*]|\d+\.)\s+/, '')) + '</li>'; i++; } h += t + (ord ? '</ol>' : '</ul>'); continue; }
+    if (/^>\s?/.test(l)) { h += '<blockquote>' + inl(l.replace(/^>\s?/, '')) + '</blockquote>'; i++; continue; }
+    if (!l.trim()) { i++; continue; }
+    let p = []; while (i < L.length && L[i].trim() && !/^(#{1,4}\s|```|\||\s*([-*]|\d+\.)\s|>)/.test(L[i])) p.push(L[i++]); h += '<p>' + inl(p.join(' ')) + '</p>';
+  }
+  return h;
+}
+function showDoc(key) {
+  const T = window.PX_THEORY || {}; const sel = $('book-doc');
+  if (!sel.options.length) Object.keys(T).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = T[k].title; sel.appendChild(o); });
+  if (!T[key]) return; sel.value = key; $('book-body').innerHTML = md(T[key].md); $('book-body').scrollTop = 0;
+  const toc = $('book-toc'); toc.innerHTML = '<option value="">Оглавление…</option>';
+  $('book-body').querySelectorAll('h1,h2,h3').forEach(hh => { const o = document.createElement('option'); o.value = hh.id; o.textContent = (hh.tagName === 'H3' ? '   ' : '') + hh.textContent.slice(0, 60); toc.appendChild(o); });
+}
+$('book-doc').onchange = e => showDoc(e.target.value);
+$('book-toc').onchange = e => { const t = document.getElementById(e.target.value); if (t) $('book-body').scrollTop = t.offsetTop - $('book-body').offsetTop - 6; e.target.value = ''; };
 
 $('list').addEventListener('click', e => { const b = e.target.closest('.item'); if (b && !exam) open(b.dataset.id); });
 $('btn-exam').onclick = () => { if (!exam && confirm('Начать экзамен: 5 случайных миссий, 30 минут, без подсказок?')) startExam(); };

@@ -386,7 +386,7 @@ C.rm = (w, a) => {
   for (const x of pos) {
     const p = resolve(w, x);
     if (rec && (dangerous.includes(p) || (x === '/*' || x === '/*/'))) { lose(w, 'Вы удалили системные каталоги (' + x + '). Сервер не загрузится, придётся восстанавливать из бэкапа.'); return R(''); }
-    for (const pr of w.protect) if (p === pr.path || pr.path.startsWith(p + '/')) { if (rec || (w.fs[p] && w.fs[p].t === 'f')) { lose(w, pr.msg); return R(''); } }
+    for (const pr of w.protect) if (!(pr.unless && pr.unless(w)) && (p === pr.path || pr.path.startsWith(p + '/'))) { if (rec || (w.fs[p] && w.fs[p].t === 'f')) { lose(w, pr.msg); return R(''); } }
     const n = w.fs[p];
     if (!n) { if (force) continue; return E("rm: cannot remove '" + x + "': No such file or directory"); }
     if (n.t === 'd' && !rec) return E("rm: cannot remove '" + x + "': Is a directory");
