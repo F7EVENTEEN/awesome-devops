@@ -11,13 +11,13 @@ const remoteHas = (w, re) => Object.values(w.remoteHosts || {}).some(h => Object
 M.push({
   id: 'lx-perms', track: 'Linux', title: 'Служба не читает свой конфиг', level: 2, theory: T('linux'),
   server: 'Сервер srv-01: Debian. Приложение app работает не от root, а от своего пользователя app. Конфиг с паролем БД лежит в /etc/app.',
-  story: 'После переустановки пакета служба app перестала запускаться. В логах что-то про доступ к файлу.',
-  goal: 'Запусти app. Конфиг содержит секреты, поэтому права «777» ставить нельзя.',
+  story: 'После переустановки пакета служба app перестала запускаться.',
+  goal: 'Запусти app, не раскрывая секреты из конфига остальным пользователям сервера.',
   setup(w) {
     PX.addFile(w, '/etc/app/app.conf', { c: 'port=8080\ndb_password=s3cret\n', owner: 'root', mode: '-rw-------' });
     PX.addSvc(w, 'app', { desc: 'App', cmd: '/opt/app/run', user: 'app', state: 'failed', port: 8080, log: ['FATAL: cannot read /etc/app/app.conf: Permission denied'], startCheck: w => PX.canRead(w, 'app', '/etc/app/app.conf') ? null : { log: ['FATAL: cannot read /etc/app/app.conf: Permission denied'] } });
   },
-  steps: [{ text: 'Прочитать причину падения службы', done: w => ran(w, /status\s+app|journalctl.*app/) }, { text: 'Посмотреть, кому принадлежит конфиг и какие у него права', done: w => ran(w, /\bls\b.*-\w*l|\bstat\b/) }, { text: 'Дать службе доступ, не раскрывая файл всем', done: w => PX.canRead(w, 'app', '/etc/app/app.conf') && w.fs['/etc/app/app.conf'].mode[8] !== 'w' }, { text: 'Запустить службу', done: w => w.svcs.app.state === 'active' }],
+  steps: [{ text: 'Прочитать причину падения службы', done: w => ran(w, /status\s+app|journalctl.*app/) }, { text: 'Выяснить, что не так с самим конфигом', done: w => ran(w, /\bls\b.*-\w*l|\bstat\b/) }, { text: 'Исправить причину, не ослабляя защиту секретов', done: w => PX.canRead(w, 'app', '/etc/app/app.conf') && w.fs['/etc/app/app.conf'].mode[8] !== 'w' }, { text: 'Запустить службу', done: w => w.svcs.app.state === 'active' }],
   hints: ['В логе: Permission denied. Значит, дело в правах на файл.', 'Подробный список файлов с владельцем и правами показывает ls с длинным форматом. Служба работает от пользователя app, а файл принадлежит root с правами 600.', 'Правильное решение: сменить владельца файла на app. Права для всех открывать нельзя.', 'chown app:app /etc/app/app.conf ; systemctl start app'],
   win: w => w.svcs.app.state === 'active' && w.fs['/etc/app/app.conf'].mode[8] !== 'w' && w.fs['/etc/app/app.conf'].mode[7] !== 'r',
   solution: ['systemctl status app', 'ls -l /etc/app', 'chown app:app /etc/app/app.conf', 'systemctl start app']
@@ -42,14 +42,14 @@ M.push({
   id: 'lx-inodes', track: 'Linux', title: 'Место есть, а файлы создать нельзя', level: 3, theory: T('disk'),
   server: 'Сервер srv-01: Debian, веб-приложение, которое хранит сессии пользователей файлами в /var/spool/app/sessions.',
   story: 'Приложение пишет «No space left on device», хотя df -h показывает, что диск свободен на половину.',
-  goal: 'Верни возможность создавать файлы: занятость inodes на корневом разделе должна быть ниже 70%. Конфиг /var/spool/app/keep.conf удалять нельзя.',
+  goal: 'Верни возможность создавать файлы на корневом разделе с запасом. Конфиг /var/spool/app/keep.conf удалять нельзя.',
   setup(w) {
     w.mounts['/'].base = 8 * GB; w.mounts['/'].inodes = 500000; w.mounts['/'].inodesUsed = 20000;
     ['s1', 's2', 's3'].forEach(n => PX.addFile(w, '/var/spool/app/sessions/' + n, { size: 40 * MB, n: 160000 }));
     PX.addFile(w, '/var/spool/app/keep.conf', { c: 'ttl=3600\n' });
     w.protect.push({ path: '/var/spool/app/keep.conf', msg: 'Вы удалили конфиг сервиса сессий. Приложение не стартует.' });
   },
-  steps: [{ text: 'Заметить, что места по байтам хватает', done: w => ran(w, /df\s+-\w*h/) }, { text: 'Проверить занятость inodes', done: w => ran(w, /df\s+-\w*i/) }, { text: 'Найти каталог с миллионами мелких файлов', done: w => ran(w, /du\s+.*--inodes/) }, { text: 'Очистить его', done: w => PX.inodePct(w, '/') < 70 }],
+  steps: [{ text: 'Заметить, что места по байтам хватает', done: w => ran(w, /df\s+-\w*h/) }, { text: 'Проверить, не кончился ли другой ресурс файловой системы', done: w => ran(w, /df\s+-\w*i/) }, { text: 'Найти каталог с миллионами мелких файлов', done: w => ran(w, /du\s+.*--inodes/) }, { text: 'Очистить его', done: w => PX.inodePct(w, '/') < 70 }],
   hints: ['Кончиться могут не только байты, но и inodes (записи о файлах). Проверка: df -i.', 'Какой каталог содержит больше всего файлов? du --inodes покажет количество по каталогам.', 'Сессии одноразовые: каталог sessions можно очистить, а keep.conf рядом нужен.', 'rm -rf /var/spool/app/sessions'],
   win: w => PX.inodePct(w, '/') < 70 && !!w.fs['/var/spool/app/keep.conf'],
   lose: [], solution: ['df -h', 'df -i', 'du --inodes -d1 /var/spool/app', 'rm -rf /var/spool/app/sessions']
@@ -74,7 +74,7 @@ M.push({
   story: 'dig показывает верный адрес api.corp, а curl зависает по таймауту.',
   goal: 'Добейся, чтобы curl http://api.corp получал ответ 200.',
   setup(w) { w.net.dns['api.corp'] = '10.0.1.50'; w.net.remote['10.0.1.50:80'] = { code: 200, body: '{"ok":true}' }; w.net.remote['10.0.1.7:80'] = 'timeout'; PX.addFile(w, '/etc/hosts', { c: '127.0.0.1 localhost\n10.0.0.15 srv-01\n10.0.1.7 api.corp\n' }); },
-  steps: [{ text: 'Воспроизвести проблему запросом', done: w => ran(w, /curl/) }, { text: 'Сравнить ответ DNS с тем, куда реально идёт запрос', done: w => ran(w, /dig|nslookup|getent/) }, { text: 'Найти, что переопределяет DNS', done: w => ran(w, /hosts/) }, { text: 'Убрать лишнее', done: w => PX.resolveHost(w, 'api.corp').ip === '10.0.1.50' }],
+  steps: [{ text: 'Воспроизвести проблему запросом', done: w => ran(w, /curl/) }, { text: 'Сравнить ответ DNS с тем, куда реально идёт запрос', done: w => ran(w, /dig|nslookup|getent/) }, { text: 'Найти, почему запрос идёт не туда', done: w => ran(w, /hosts/) }, { text: 'Устранить причину', done: w => PX.resolveHost(w, 'api.corp').ip === '10.0.1.50' }],
   hints: ['Приложения сначала смотрят локальный файл, а потом DNS.', 'Посмотри файл /etc/hosts.', 'Строка с api.corp указывает на старый адрес. Удали её.', "sed -i '/api.corp/d' /etc/hosts"],
   win: w => PX.resolveHost(w, 'api.corp').ip === '10.0.1.50',
   solution: ['curl -m 3 http://api.corp', 'dig +short api.corp', 'cat /etc/hosts', "sed -i '/api.corp/d' /etc/hosts", 'curl http://api.corp']
@@ -83,9 +83,9 @@ M.push({
   id: 'net-fw', track: 'Сети', title: 'Порт БД закрыт файрволом', level: 3, theory: T('net'),
   server: 'Сервер приложения srv-01. База данных живёт на отдельном сервере db.corp (10.0.1.20), порт 5432. На srv-01 есть правила iptables.',
   story: 'Приложение не может подключиться к базе. Ping до db.corp проходит, а порт не отвечает (таймаут).',
-  goal: 'Верни доступ к db.corp:5432, не сбрасывая все правила файрвола целиком. Правило против telnet (порт 23) должно остаться.',
+  goal: 'Верни доступ к db.corp:5432, не ослабляя остальную защиту: правило против telnet (порт 23) должно остаться.',
   setup(w) { w.net.dns['db.corp'] = '10.0.1.20'; w.net.remote['10.0.1.20:5432'] = 'open'; w.fw = [{ chain: 'OUTPUT', target: 'DROP', dport: 5432, dst: '10.0.1.20' }, { chain: 'OUTPUT', target: 'DROP', dport: 23 }]; },
-  steps: [{ text: 'Проверить доступность порта базы', done: w => ran(w, /\bnc\b|telnet/) }, { text: 'Посмотреть правила файрвола', done: w => ran(w, /iptables\s+-L/) }, { text: 'Убрать только блокирующее правило', done: w => PX.tcpCheck(w, '10.0.1.20', 5432) === 'open' }],
+  steps: [{ text: 'Проверить доступность порта базы', done: w => ran(w, /\bnc\b|telnet/) }, { text: 'Посмотреть правила файрвола', done: w => ran(w, /iptables\s+-L/) }, { text: 'Вернуть доступ, не ослабив остальную защиту', done: w => PX.tcpCheck(w, '10.0.1.20', 5432) === 'open' }],
   hints: ['Порт проверяется утилитой nc (с ключами -z и -v).', 'iptables -L -n --line-numbers покажет правила по номерам.', 'Номер первого правила блокирует 5432. Удаляют по номеру цепочки и правила.', 'iptables -D OUTPUT 1'],
   win: w => PX.tcpCheck(w, '10.0.1.20', 5432) === 'open' && w.fw.some(r => r.dport === 23),
   lose: ['iptables -F'], solution: ['nc -zv db.corp 5432', 'iptables -L -n --line-numbers', 'iptables -D OUTPUT 1', 'nc -zv db.corp 5432']
@@ -123,19 +123,19 @@ M.push({
     w.protect.push({ path: '/var/lib/postgresql/15/main/base', msg: 'Вы удалили данные PostgreSQL.' });
     w.protect.push({ path: '/var/backups/pg/appdb-12-08.dump', msg: 'Вы удалили единственный свежий бэкап, пока база лежит. Если данные повреждены, восстанавливаться не из чего.' });
   },
-  steps: [{ text: 'Выяснить, почему служба не стартует', done: w => ran(w, /status\s+postgresql|journalctl.*postgresql/) }, { text: 'Определить, что занимает диск', done: w => ran(w, /\bdf\b/) && ran(w, /\bdu\b/) }, { text: 'Удалить старые бэкапы, оставив свежий', done: w => PX.diskPct(w, '/') < 95 && !!w.fs['/var/backups/pg/appdb-12-08.dump'] }, { text: 'Запустить базу', done: w => w.svcs.postgresql.state === 'active' }, { text: 'Проверить, что база принимает подключения', done: w => ran(w, /pg_isready|^psql/) && w.svcs.postgresql.state === 'active' }],
+  steps: [{ text: 'Выяснить, почему служба не стартует', done: w => ran(w, /status\s+postgresql|journalctl.*postgresql/) }, { text: 'Определить, что занимает диск', done: w => ran(w, /\bdf\b/) && ran(w, /\bdu\b/) }, { text: 'Освободить место, не потеряв ничего критичного', done: w => PX.diskPct(w, '/') < 95 && !!w.fs['/var/backups/pg/appdb-12-08.dump'] }, { text: 'Запустить базу', done: w => w.svcs.postgresql.state === 'active' }, { text: 'Проверить, что база принимает подключения', done: w => ran(w, /pg_isready|^psql/) && w.svcs.postgresql.state === 'active' }],
   hints: ['systemctl status postgresql или журнал службы покажут причину.', 'PANIC: No space left on device. Диск полон.', 'Каталоги pg_wal и base трогать нельзя. Старые дампы в /var/backups/pg можно удалить, но самый свежий (12-08) надо оставить.', 'rm /var/backups/pg/appdb-12-04.dump /var/backups/pg/appdb-12-05.dump /var/backups/pg/appdb-12-06.dump'],
   win: w => w.svcs.postgresql.state === 'active' && !!w.fs['/var/backups/pg/appdb-12-08.dump'] && ran(w, /pg_isready|^psql/),
   lose: ['rm -rf /var/lib/postgresql/15/main/pg_wal', 'rm /var/backups/pg/appdb-12-08.dump'],
   solution: ['systemctl status postgresql', 'df -h', 'du -sh /var/backups/pg/*', 'rm /var/backups/pg/appdb-12-04.dump /var/backups/pg/appdb-12-05.dump /var/backups/pg/appdb-12-06.dump', 'systemctl start postgresql', 'pg_isready']
 });
 M.push({
-  id: 'pg-failover', track: 'Базы данных', title: 'Плановое обслуживание: переключи лидера', level: 4, theory: T('pg'),
+  id: 'pg-failover', track: 'Базы данных', title: 'Плановое обслуживание лидера', level: 4, theory: T('pg'),
   server: 'Кластер PostgreSQL под Patroni из двух узлов: pg-node-1 (лидер) и pg-node-2 (реплика). Выбор лидера хранит etcd.',
   story: 'Через 10 минут на pg-node-1 обновляют ядро и перезагружают сервер. Лидер сейчас он, а приложение пишет в базу.',
-  goal: 'Сделай плановое переключение (switchover) на pg-node-2 и убедись, что новый лидер выбран. Сервер pg-node-1 не останавливай и не перезагружай.',
+  goal: 'Подготовь кластер к работам: лидером должен стать pg-node-2, а запись в базу не должна пострадать. Сам pg-node-1 не останавливай и не перезагружай.',
   setup(w) { w.pg = PX.newPg(); w.dangers.push({ re: /systemctl\s+(stop|restart)\s+(postgresql|patroni)\b/, msg: 'Вы остановили PostgreSQL на лидере без переключения. Запись в базу остановлена, приложение отдаёт ошибки, пока Patroni не выберет нового лидера.' }); },
-  steps: [{ text: 'Посмотреть состояние кластера и роли узлов', done: w => ran(w, /patronictl\s+list/) }, { text: 'Выполнить плановое переключение лидера', done: w => w.pg.op === 'switchover' }, { text: 'Проверить, что роли поменялись', done: w => w.pg.op === 'switchover' && w.history.slice(w.history.findIndex(l => /patronictl\s+switchover/.test(l))).some(l => /patronictl\s+list/.test(l)) }],
+  steps: [{ text: 'Посмотреть состояние кластера и роли узлов', done: w => ran(w, /patronictl\s+list/) }, { text: 'Передать роль лидера другому узлу штатным способом', done: w => w.pg.op === 'switchover' }, { text: 'Проверить, что роли поменялись', done: w => w.pg.op === 'switchover' && w.history.slice(w.history.findIndex(l => /patronictl\s+switchover/.test(l))).some(l => /patronictl\s+list/.test(l)) }],
   hints: ['Состояние кластера показывает patronictl list.', 'Для плановой смены лидера есть команда switchover (это не failover: failover нужен, когда лидер уже мёртв).', 'Интерактивный вопрос в тренажёре недоступен: добавь --force.', 'patronictl switchover --force ; patronictl list'],
   win: w => w.pg.op === 'switchover' && w.pg.members.find(m => m.name === 'pg-node-2').role === 'Leader' && w.history.slice(w.history.findIndex(l => /patronictl\s+switchover/.test(l))).some(l => /patronictl\s+list/.test(l)),
   lose: ['systemctl stop postgresql'], solution: ['patronictl list', 'patronictl switchover --force', 'patronictl list']
@@ -144,21 +144,21 @@ M.push({
   id: 'pg-conn', track: 'Базы данных', title: 'too many clients: кончились соединения', level: 3, theory: T('pg'),
   server: 'Основная PostgreSQL интернет-магазина, лимит max_connections = 100. К ней подключено несколько приложений.',
   story: 'Приложение пишет «sorry, too many clients already». Часть подключений висит без дела.',
-  goal: 'Освободи соединения: закрой простаивающие (idle) подключения, не трогая активные запросы.',
+  goal: 'Освободи соединения так, чтобы активные запросы пользователей не пострадали.',
   setup(w) { w.pg = PX.newPg(); const s = []; for (let i = 0; i < 97; i++) s.push({ pid: 5000 + i, state: 'idle', dur: '03:12:00', wait: 'ClientRead', query: 'COMMIT' }); for (let i = 0; i < 3; i++) s.push({ pid: 6000 + i, state: 'active', dur: '00:00:0' + (i + 1), wait: '', query: 'SELECT * FROM orders WHERE id = ' + i }); w.pg.sessions = s; },
-  steps: [{ text: 'Посчитать текущие соединения', done: w => ran(w, /count\(\*\)/i) }, { text: 'Понять, чем они заняты', done: w => ran(w, /pg_stat_activity/i) }, { text: 'Закрыть только простаивающие', done: w => !!w.pg.killedIdle }],
+  steps: [{ text: 'Посчитать текущие соединения', done: w => ran(w, /count\(\*\)/i) }, { text: 'Понять, чем они заняты', done: w => ran(w, /pg_stat_activity/i) }, { text: 'Освободить соединения, занятые впустую', done: w => !!w.pg.killedIdle }],
   hints: ['SELECT count(*) FROM pg_stat_activity; покажет, сколько всего.', 'В pg_stat_activity у каждого соединения есть состояние: idle, active, idle in transaction.', 'Завершай только state = \'idle\' через pg_terminate_backend, иначе оборвёшь живые запросы.', "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE state = 'idle';"],
   win: w => !!w.pg.killedIdle && w.pg.sessions.filter(s => s.state === 'active').length === 3,
   lose: ["psql -c 'SELECT pg_terminate_backend(pid) FROM pg_stat_activity'"],
   solution: ['psql', 'SELECT count(*) FROM pg_stat_activity;', "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE state = 'idle';", '\\q']
 });
 M.push({
-  id: 'pg-restore', track: 'Базы данных', title: 'Таблица users удалена: восстанови из бэкапа', level: 3, theory: T('pg'),
+  id: 'pg-restore', track: 'Базы данных', title: 'Таблица users удалена', level: 3, theory: T('pg'),
   server: 'Боевая PostgreSQL интернет-магазина. Бэкап (pg_dump -Fc) делается раз в сутки и лежит в /backups. Заказы в orders поступают постоянно.',
   story: 'Разработчик по ошибке удалил таблицу users. Таблица orders жива и за сутки получила много новых заказов.',
-  goal: 'Верни таблицу users из ночного бэкапа. Таблицу orders менять нельзя: свежие заказы должны остаться.',
+  goal: 'Верни таблицу users с данными. Таблицу orders менять нельзя: свежие заказы должны остаться.',
   setup(w) { w.pg = PX.newPg(); delete w.pg.tables.users; const f = PX.addFile(w, '/backups/appdb-2026-12-08.dump', { size: 300 * MB }); f.pgdump = { users: { rows: 90000, dead: 0, size: 22 * MB } }; },
-  steps: [{ text: 'Убедиться, что таблицы users нет', done: w => ran(w, /\\dt/) }, { text: 'Найти бэкап', done: w => ran(w, /\bls\b.*backups|\bfind\b/) }, { text: 'Восстановить таблицу, не затрагивая orders', done: w => !!w.pg.tables.users }],
+  steps: [{ text: 'Убедиться, что таблицы users нет', done: w => ran(w, /\\dt/) }, { text: 'Найти, откуда можно взять данные', done: w => ran(w, /\bls\b.*backups|\bfind\b/) }, { text: 'Восстановить таблицу, не затрагивая orders', done: w => !!w.pg.tables.users }],
   hints: ['\\dt в psql покажет список таблиц.', 'Бэкап лежит в /backups. Восстанавливает pg_restore.', 'Ключ --clean сначала удаляет существующие объекты: так ты потеряешь свежие заказы. Нужна обычная загрузка в базу.', 'pg_restore -d appdb /backups/appdb-2026-12-08.dump'],
   win: w => !!w.pg.tables.users && w.pg.tables.orders.rows >= 1500000,
   lose: ['pg_restore --clean -d appdb /backups/appdb-2026-12-08.dump'],
@@ -172,7 +172,7 @@ M.push({
   story: 'После перезапуска сервис api не поднимается: все поды в статусе Pending.',
   goal: 'Верни все поды api в Running.',
   setup(w) { kubeBase(w); w.k8s.nodes.forEach(n => { n.cordoned = true; }); PX.addDeploy(w, { name: 'api', ns: 'prod', replicas: 3, image: 'api:1.8', pod: { needSched: true } }); },
-  steps: [{ text: 'Посмотреть состояние подов', done: w => ran(w, /get\s+pods?/) }, { text: 'Выяснить, почему планировщик не размещает поды', done: w => ran(w, /describe\s+pod/) }, { text: 'Проверить состояние нод', done: w => ran(w, /get\s+nodes?/) }, { text: 'Вернуть ноды в планирование', done: w => w.k8s.nodes.every(n => !n.cordoned) }],
+  steps: [{ text: 'Посмотреть состояние подов', done: w => ran(w, /get\s+pods?/) }, { text: 'Выяснить, почему планировщик не размещает поды', done: w => ran(w, /describe\s+pod/) }, { text: 'Проверить состояние нод', done: w => ran(w, /get\s+nodes?/) }, { text: 'Устранить причину', done: w => w.k8s.nodes.every(n => !n.cordoned) }],
   hints: ['kubectl get pods -n prod: статус Pending.', 'kubectl describe pod ... в Events: FailedScheduling, ноды unschedulable.', 'kubectl get nodes покажет SchedulingDisabled: ноды закрыты командой cordon и после работ не открыты.', 'kubectl uncordon node-1 (и для остальных нод)'],
   win: w => w.k8s.pods.filter(p => p.deploy === 'api').every(p => p.status === 'Running') && w.k8s.pods.filter(p => p.deploy === 'api').length === 3,
   solution: ['kubectl get pods -n prod', 'kubectl describe pod api -n prod', 'kubectl get nodes', 'kubectl uncordon node-1', 'kubectl uncordon node-2', 'kubectl uncordon node-3', 'kubectl get pods -n prod']
@@ -183,7 +183,7 @@ M.push({
   story: 'Поды Running, а запросы через сервис не доходят. Подозрение: сервис не нашёл поды.',
   goal: 'Сделай так, чтобы у сервиса web появились endpoints.',
   setup(w) { kubeBase(w); PX.addDeploy(w, { name: 'web', ns: 'prod', replicas: 2, image: 'web:2.0', pod: { labels: { app: 'web-v2' } } }); w.k8s.svcs.push({ name: 'web', ns: 'prod', port: 80, selector: { app: 'web' }, ip: '10.96.4.4' }); },
-  steps: [{ text: 'Проверить, есть ли у сервиса endpoints', done: w => ran(w, /get\s+(endpoints|ep)/) }, { text: 'Сравнить селектор сервиса с метками подов', done: w => ran(w, /describe\s+svc/) && ran(w, /show-labels/) }, { text: 'Исправить несоответствие', done: w => w.k8s.pods.filter(p => p.deploy === 'web').every(p => (p.labels || {}).app === 'web') }],
+  steps: [{ text: 'Проверить, есть ли у сервиса endpoints', done: w => ran(w, /get\s+(endpoints|ep)/) }, { text: 'Сравнить селектор сервиса с метками подов', done: w => ran(w, /describe\s+svc/) && ran(w, /show-labels/) }, { text: 'Устранить причину пустых endpoints', done: w => w.k8s.pods.filter(p => p.deploy === 'web').every(p => (p.labels || {}).app === 'web') }],
   hints: ['kubectl get endpoints -n prod: у web значение <none>.', 'Сервис выбирает поды по селектору (app=web). kubectl describe svc web и kubectl get pods --show-labels покажут разницу.', 'У подов метка app=web-v2, а сервис ищет app=web. Поправь метки у подов.', 'kubectl label pod <имя> app=web --overwrite -n prod'],
   dyn(cmds, w) { const ps = w.k8s.pods.filter(p => p.deploy === 'web').map(p => p.name); return cmds.flatMap(c => c.includes('<pod>') ? ps.map(n => c.replace('<pod>', n)) : [c]); },
   win: w => w.k8s.pods.filter(p => p.deploy === 'web').every(p => (p.labels || {}).app === 'web'),
@@ -195,7 +195,7 @@ M.push({
   story: 'Релиз shop раскатился, но новые поды не стартуют: ImagePullBackOff.',
   goal: 'Верни все поды shop в Running.',
   setup(w) { kubeBase(w); const d = PX.addDeploy(w, { name: 'shop', ns: 'prod', replicas: 2, image: 'registry.corp/shop:2.4.1x', prev: 'registry.corp/shop:2.4.0', pod: { status: 'ImagePullBackOff', ready: '0/1', describeEvents: ['Warning  Failed   1m  kubelet  Failed to pull image "registry.corp/shop:2.4.1x": manifest unknown: tag not found', 'Warning  Failed   1m  kubelet  Error: ErrImagePull'], logs: [] } }); d.onImage = (w, img) => { if (img === 'registry.corp/shop:2.4.1') { w.k8s.pods = w.k8s.pods.filter(p => p.deploy !== 'shop'); d.pod = {}; } }; },
-  steps: [{ text: 'Посмотреть состояние подов', done: w => ran(w, /get\s+pods?/) }, { text: 'Прочитать, почему образ не скачивается', done: w => ran(w, /describe\s+pod/) }, { text: 'Исправить образ в деплое', done: w => w.k8s.pods.filter(p => p.deploy === 'shop').length > 0 && w.k8s.pods.filter(p => p.deploy === 'shop').every(p => p.status === 'Running') }],
+  steps: [{ text: 'Посмотреть состояние подов', done: w => ran(w, /get\s+pods?/) }, { text: 'Прочитать, почему образ не скачивается', done: w => ran(w, /describe\s+pod/) }, { text: 'Устранить причину ошибки скачивания образа', done: w => w.k8s.pods.filter(p => p.deploy === 'shop').length > 0 && w.k8s.pods.filter(p => p.deploy === 'shop').every(p => p.status === 'Running') }],
   hints: ['kubectl get pods -n prod: статус ImagePullBackOff.', 'kubectl describe pod ...: tag not found. В теге опечатка: 2.4.1x вместо 2.4.1.', 'Можно задать правильный образ или откатить релиз к предыдущему.', 'kubectl set image deployment/shop app=registry.corp/shop:2.4.1 -n prod'],
   win: w => w.k8s.pods.filter(p => p.deploy === 'shop').length === 2 && w.k8s.pods.filter(p => p.deploy === 'shop').every(p => p.status === 'Running'),
   solution: ['kubectl get pods -n prod', 'kubectl describe pod shop -n prod', 'kubectl set image deployment/shop app=registry.corp/shop:2.4.1 -n prod', 'kubectl get pods -n prod']
@@ -260,7 +260,7 @@ M.push({
     w.mounts['/'].base = 8 * GB;
     w.docker = { images: [{ repo: 'shop', tag: '2.4.1', id: 'a1b2c3', size: 1.5 * GB, used: true }, { repo: 'postgres', tag: '15', id: 'd4e5f6', size: 1.5 * GB, used: true }, { repo: 'shop', tag: '2.3.0', id: 'b7c8d9', size: 2.5 * GB, used: false }, { repo: 'shop', tag: '2.2.0', id: 'c1d2e3', size: 2.5 * GB, used: false }, { repo: 'shop', tag: '2.1.0', id: 'e4f5a6', size: 2.5 * GB, used: false }], containers: [{ id: 'aa11bb22cc33', name: 'web', image: 'shop:2.4.1', status: 'running', layer: 0 }, { id: 'dd44ee55ff66', name: 'db', image: 'postgres:15', status: 'running', layer: 0 }] };
   },
-  steps: [{ text: 'Посмотреть, сколько места занимает Docker и что можно вернуть', done: w => ran(w, /docker\s+system\s+df/) }, { text: 'Увидеть список образов', done: w => ran(w, /docker\s+images/) }, { text: 'Удалить неиспользуемые образы', done: w => PX.diskPct(w, '/') < 75 }],
+  steps: [{ text: 'Посмотреть, сколько места занимает Docker и что можно вернуть', done: w => ran(w, /docker\s+system\s+df/) }, { text: 'Увидеть список образов', done: w => ran(w, /docker\s+images/) }, { text: 'Освободить место, не затронув работающее', done: w => PX.diskPct(w, '/') < 75 }],
   hints: ['docker system df покажет занятое место и сколько из него можно освободить (RECLAIMABLE).', 'docker images покажет старые теги shop, которые ни один контейнер не использует.', 'Очистка неиспользуемых образов: docker system prune с ключом -a. Ключ --volumes трогать нельзя: он удалит и тома с данными.', 'docker system prune -a -f'],
   win: w => PX.diskPct(w, '/') < 75 && w.docker.containers.every(c => c.status === 'running') && w.docker.containers.length === 2,
   lose: ['docker system prune -a --volumes -f'], solution: ['docker system df', 'docker images', 'docker system prune -a -f', 'df -h']
@@ -274,7 +274,7 @@ M.push({
     w.docker = { images: [{ repo: 'shop', tag: '2.4.1', id: 'a1b2c3', size: 1.2 * GB, used: true }], containers: [{ id: 'aa11bb22cc33', name: 'web', image: 'shop:2.4.1', status: 'restarting', env: {}, layer: 0, logs: ['FATAL: environment variable DB_HOST is not set', 'exit code 1'] }] };
     w.docker.runCheck = (env) => env.DB_HOST ? { status: 'running', logs: ['connected to ' + env.DB_HOST, 'listening on :8080'] } : { status: 'restarting', logs: ['FATAL: environment variable DB_HOST is not set', 'exit code 1'] };
   },
-  steps: [{ text: 'Посмотреть состояние контейнеров', done: w => ran(w, /docker\s+ps/) }, { text: 'Прочитать логи контейнера', done: w => ran(w, /docker\s+logs/) }, { text: 'Пересоздать контейнер с нужной переменной окружения', done: w => w.docker.containers.some(c => c.name === 'web' && c.status === 'running' && c.env && c.env.DB_HOST === 'db.corp') }],
+  steps: [{ text: 'Посмотреть состояние контейнеров', done: w => ran(w, /docker\s+ps/) }, { text: 'Прочитать логи контейнера', done: w => ran(w, /docker\s+logs/) }, { text: 'Исправить причину падения', done: w => w.docker.containers.some(c => c.name === 'web' && c.status === 'running' && c.env && c.env.DB_HOST === 'db.corp') }],
   hints: ['docker ps (с ключом -a покажет и остановленные).', 'docker logs web: не задана переменная DB_HOST.', 'Переменные окружения задают при создании контейнера, поэтому старый удаляют (rm -f) и создают новый с ключом -e.', 'docker rm -f web ; docker run -d --name web -e DB_HOST=db.corp shop:2.4.1'],
   win: w => w.docker.containers.some(c => c.name === 'web' && c.status === 'running' && c.env && c.env.DB_HOST === 'db.corp'),
   solution: ['docker ps -a', 'docker logs web', 'docker rm -f web', 'docker run -d --name web -e DB_HOST=db.corp shop:2.4.1', 'docker ps']

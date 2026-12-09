@@ -18,7 +18,7 @@ const web = (w, o) => PX.addSvc(w, 'nginx', Object.assign({ desc: 'nginx web ser
 M.push({
   id: 'lx-disk-logs', server: 'Сервер srv-01: Debian, на нём работает биллинг-приложение и локальная PostgreSQL. Логи приложения хранятся на том же диске, что и база.', track: 'Linux', title: 'Диск 98%: кто съел место', level: 1, theory: T.disk,
   story: 'Ночью сработал алерт: на srv-01 корневой диск заполнен на 98%. Приложение уже не может писать логи.',
-  goal: 'Освободи место: диск / должен быть заполнен меньше 80%. Не трогай базу данных.',
+  goal: 'Верни серверу запас места на корневом диске (заполнение меньше 80%). Данные базы данных трогать нельзя.',
   setup(w) {
     w.mounts['/'].base = 8 * GB;
     PX.addFile(w, '/var/log/app/app.log', { size: 5 * GB, age: 0 });
@@ -42,7 +42,7 @@ M.push({
   id: 'lx-logs-keep', track: 'Linux', title: 'Место нужно, но логи удалять нельзя', level: 2, theory: T.disk,
   server: 'Сервер srv-01: Debian, платёжный сервис. По требованиям аудита логи приложения за последние 90 дней хранятся обязательно. Есть отдельный диск /mnt/backup и сервер резервных копий backup-srv.',
   story: 'Диск почти полон (95%). Освободить место надо срочно, но по требованиям аудита нельзя потерять журнал audit.log.',
-  goal: 'Опусти заполнение корневого диска ниже 70%, не потеряв содержимое audit.log: его нужно сохранить в сжатом виде, на другом диске или на другом сервере.',
+  goal: 'Освободи корневой диск (заполнение ниже 70%), не потеряв содержимое audit.log: оно должно остаться доступным.',
   setup(w) {
     w.mounts['/'].base = 10 * GB; w.mounts['/mnt/backup'] = { dev: '/dev/sdb1', total: 100 * GB, base: 2 * GB };
     PX.addDir(w, '/mnt/backup'); w.remoteHosts = { 'backup-srv': { files: {} } };
@@ -50,9 +50,9 @@ M.push({
     w.protect.push({ path: '/var/log/app/audit.log', unless: w => Object.values(w.remoteHosts).some(h => Object.keys(h.files).some(k => /audit\.log/.test(k))), msg: 'Вы безвозвратно удалили audit.log. По требованиям аудита его надо хранить 90 дней, теперь это нарушение, а расследовать инциденты нечем.' });
   },
   steps: [
-    { text: 'Найти самые тяжёлые файлы', done: w => PX.ran(w, /\bdu\b|\bfind\b/) },
-    { text: 'Проверить, куда можно переложить данные (свободные диски)', done: w => PX.ran(w, /\bdf\b/) },
-    { text: 'Сохранить audit.log: сжать, перенести или отправить на другой сервер', done: w => PX.auditKept(w) && (!w.fs['/var/log/app/audit.log'] || Object.values(w.remoteHosts).some(h => Object.keys(h.files).some(k => /audit\.log/.test(k)))) },
+    { text: 'Найти, что занимает больше всего места', done: w => PX.ran(w, /\bdu\b|\bfind\b/) },
+    { text: 'Выяснить, где на сервере есть свободное место', done: w => PX.ran(w, /\bdf\b/) },
+    { text: 'Сохранить содержимое audit.log, прежде чем освобождать место', done: w => PX.auditKept(w) && (!w.fs['/var/log/app/audit.log'] || Object.values(w.remoteHosts).some(h => Object.keys(h.files).some(k => /audit\.log/.test(k)))) },
     { text: 'Освободить место на корневом диске', done: w => PX.diskPct(w) < 70 }
   ],
   hints: ['Сначала узнай, что занимает место и где есть свободное. Текстовые логи отлично сжимаются.', 'Вариантов сохранить три: сжать (gzip), переложить на другой диск (mv в /mnt/backup) или отправить на другой сервер (scp).', 'gzip /var/log/app/audit.log сожмёт файл в десяток раз и удалит оригинал.', 'gzip /var/log/app/audit.log'],
@@ -62,7 +62,7 @@ M.push({
 });
 M.push({
   id: 'lx-ghost', server: 'Сервер srv-01: Debian, на нём работает биллинг-приложение app, которое пишет большой лог.', track: 'Linux', title: 'Удалил файл, а место не вернулось', level: 2, theory: T.disk,
-  story: 'Коллега удалил огромный лог, но df всё ещё показывает 97%. Файл никуда не делся: его держит процесс.',
+  story: 'Коллега удалил огромный лог, но df всё ещё показывает 97%.',
   goal: 'Верни место на диске (меньше 80%), не перезагружая сервер.',
   setup(w) {
     w.mounts['/'].base = 6 * GB;
@@ -71,9 +71,9 @@ M.push({
     PX.removePath(w, '/var/log/app/big.log');
   },
   steps: [
-    { text: 'Заметить, что занятое место по двум способам подсчёта не сходится', done: w => ran(w, /\bdf\b/) && ran(w, /\bdu\b/) },
-    { text: 'Найти удалённые файлы, которые всё ещё держит процесс', done: w => ran(w, /lsof\s+\+L1/) },
-    { text: 'Закрыть файл: перезапустить процесс-владельца', done: w => w.ghosts.length === 0 }
+    { text: 'Сравнить, сколько места занято по данным файловой системы и по данным каталогов', done: w => ran(w, /\bdf\b/) && ran(w, /\bdu\b/) },
+    { text: 'Найти, что держит место, хотя файла в каталогах уже нет', done: w => ran(w, /lsof\s+\+L1/) },
+    { text: 'Вернуть место, не перезагружая сервер', done: w => w.ghosts.length === 0 }
   ],
   hints: ['df и du считают по-разному. Если df больше, значит место держит удалённый, но открытый файл.', 'lsof +L1 покажет файлы с нулём ссылок.', 'Место вернётся, когда процесс закроет файл. Перезапусти его службу.', 'systemctl restart app'],
   win: w => PX.diskPct(w) < 80 && w.ghosts.length === 0 && w.svcs.app.state === 'active',
@@ -81,22 +81,22 @@ M.push({
   solution: ['df -h', 'du -sh /var', 'lsof +L1', 'systemctl restart app']
 });
 M.push({
-  id: 'lx-journal', server: 'Сервер srv-01: Debian, обычная виртуальная машина с несколькими службами. Настройки журнала systemd никто не менял.', track: 'Linux', title: 'Журнал systemd раздулся', level: 2, theory: T.disk,
-  story: '/var почти полон. Подозрение на журнал systemd: его никто не ограничивал.',
-  goal: 'Сократи журнал до 500 МБ и меньше, службы не трогай.',
+  id: 'lx-journal', server: 'Сервер srv-01: Debian, обычная виртуальная машина с несколькими службами. Настройки журнала systemd никто не менял.', track: 'Linux', title: 'Забит /var: разберись, чем', level: 2, theory: T.disk,
+  story: 'Раздел /var почти полон, а свободное место нужно срочно.',
+  goal: 'Верни в /var запас места (заполнение корня ниже 80%). Службы не останавливай.',
   setup(w) {
     w.mounts['/'].base = 15 * GB;
     for (let i = 0; i < 6; i++) PX.addFile(w, '/var/log/journal/abc123/system@' + i + '.journal', { size: 700 * MB, age: 30 - i * 5 });
     PX.addFile(w, '/var/log/journal/abc123/system.journal', { size: 120 * MB });
   },
-  steps: [{ text: 'Узнать размер журнала', done: w => ran(w, /journalctl\s+.*--disk-usage/) }, { text: 'Почистить журнал', done: w => ran(w, /--vacuum-(size|time)/) }],
+  steps: [{ text: 'Выяснить, что именно занимает место в /var', done: w => ran(w, /journalctl\s+.*--disk-usage/) }, { text: 'Освободить место штатным способом', done: w => ran(w, /--vacuum-(size|time)/) }],
   hints: ['У journalctl есть ключ --disk-usage.', 'Чистка делается ключами --vacuum-size= или --vacuum-time=.', 'journalctl --vacuum-size=500M'],
-  win: w => PX.children(w, '/var/log/journal/abc123').reduce((s, k) => s + w.fs[k].size, 0) <= 520 * MB,
+  win: w => PX.diskPct(w, '/') < 80 && !!w.fs['/var/log/journal/abc123/system.journal'],
   solution: ['journalctl --disk-usage', 'journalctl --vacuum-size=500M']
 });
 M.push({
   id: 'lx-logrotate', server: 'Сервер srv-01: веб-сервер nginx на Debian. Логи доступа должны ротироваться раз в сутки.', track: 'Linux', title: 'Logrotate «не работает»', level: 3, theory: T.disk,
-  story: 'Лог nginx растёт и растёт. Разработчики говорят: «logrotate есть, но ничего не ротируется». Что-то со службой ротации.',
+  story: 'Лог nginx растёт и растёт. Разработчики говорят: «logrotate есть, но ничего не ротируется».',
   goal: 'Добейся, чтобы ротация отработала и диск освободился (меньше 80%).',
   setup(w) {
     w.mounts['/'].base = 7 * GB;
@@ -108,7 +108,7 @@ M.push({
   steps: [
     { text: 'Проверить, запускается ли ротация по расписанию и в каком она состоянии', done: w => ran(w, /list-timers|status\s+logrotate/) },
     { text: 'Прочитать причину ошибки в журнале', done: w => ran(w, /journalctl.*logrotate|status\s+logrotate/) },
-    { text: 'Починить конфиг ротации так, как требует ошибка', done: w => w.fs['/etc/logrotate.d/nginx'].c.includes('su root') },
+    { text: 'Устранить причину ошибки ротации', done: w => w.fs['/etc/logrotate.d/nginx'].c.includes('su root') },
     { text: 'Запустить ротацию', done: w => PX.diskPct(w) < 80 }
   ],
   hints: ['logrotate — не демон. Его по таймеру запускает systemd. Смотри systemctl status logrotate.', 'В журнале написано: нужна директива su. Её добавляют в блок конфига /etc/logrotate.d/nginx.', 'Перезапиши конфиг: echo "/var/log/nginx/*.log {\\n..." > файл. Проще всего одной строкой c su root.', 'echo "/var/log/nginx/*.log { su root adm }" > /etc/logrotate.d/nginx ; logrotate /etc/logrotate.conf'],
@@ -117,8 +117,8 @@ M.push({
 });
 M.push({
   id: 'lx-iowait', server: 'Сервер srv-01: Debian, на нём работает биллинг и ночью запускаются резервные копии.', track: 'Linux', title: 'Сервер тормозит: виноват диск', level: 3, theory: T.disk,
-  story: 'Жалобы на тормоза. CPU свободен, но load average растёт. Подозрение на диск.',
-  goal: 'Найди процесс, который душит диск, и перестань ему это позволять (убей или понизь приоритет ввода-вывода). Основной сервис app не трогай.',
+  story: 'Жалобы на тормоза. Загрузка процессора невысокая, но load average растёт.',
+  goal: 'Найди причину тормозов и сними нагрузку. Основной сервис app должен продолжать работать.',
   setup(w) {
     PX.addSvc(w, 'app', { desc: 'Billing app', cmd: '/opt/app/bin/app', state: 'active', port: 8080, mem: 200 });
     PX.addProc(w, { cmd: '/usr/bin/rsync -a /data /backup', user: 'backup', cpu: 3, mem: 20, io: 180 });
@@ -126,9 +126,9 @@ M.push({
     w.ioFn = w => { const heavy = w.procs.some(p => p.io > 20 && p.ionice !== 3); return heavy ? { iowait: 62, devs: [{ name: 'sda', r: 40, rk: 5200, ra: 55, wr: 900, wk: 98000, wa: 120, aq: 31.5, util: 99.8 }] } : { iowait: 1.5, devs: [{ name: 'sda', r: 3, rk: 60, ra: 0.6, wr: 11, wk: 140, wa: 1.1, aq: 0.02, util: 2.4 }] }; };
   },
   steps: [
-    { text: 'Убедиться, что тормозит именно диск, а не процессор', done: w => ran(w, /iostat/) },
-    { text: 'Найти процесс, который больше всех нагружает диск', done: w => ran(w, /iotop|pidstat/) },
-    { text: 'Остановить давление на диск', done: w => !w.procs.some(p => p.io > 20 && p.ionice !== 3) }
+    { text: 'Понять, чем именно занят сервер: процессором или чем-то другим', done: w => ran(w, /iostat/) },
+    { text: 'Найти процесс-виновник', done: w => ran(w, /iotop|pidstat/) },
+    { text: 'Снять нагрузку', done: w => !w.procs.some(p => p.io > 20 && p.ionice !== 3) }
   ],
   hints: ['top покажет высокий wa (iowait). iostat -x покажет %util около 100.', 'Кто пишет на диск? iotop или pidstat -d.', 'Это rsync резервной копии. Его можно убить (kill PID) или понизить класс ввода-вывода: ionice -c 3 -p PID.', 'ionice -c 3 -p <PID rsync>'],
   win: w => !w.procs.some(p => p.io > 20 && p.ionice !== 3) && w.svcs.app.state === 'active',
@@ -138,14 +138,14 @@ M.push({
 M.push({
   id: 'lx-oom', server: 'Сервер srv-01: Debian с 4 ГБ памяти. На нём рядом живут сервис отчётов и кэш.', track: 'Linux', title: 'Приложение пропало ночью', level: 2, theory: T.disk,
   story: 'Сервис reports пропал в 03:12 без следов в его логах. Просто исчез.',
-  goal: 'Выясни причину (в dmesg) и подними сервис reports.',
+  goal: 'Выясни, почему сервис пропал, и верни его в работу.',
   setup(w) {
     PX.addSvc(w, 'reports', { desc: 'Reports generator', cmd: '/opt/reports/run', state: 'inactive', port: 9000, mem: 900 });
     w.svcs.reports.log.push('INFO building monthly report...');
     w.dmesg.push('[3456789.1] Out of memory: Killed process 2113 (reports) total-vm:2804000kB, anon-rss:1790000kB', '[3456789.1] oom_reaper: reaped process 2113 (reports), now anon-rss:0kB');
     PX.addSvc(w, 'cache', { desc: 'Cache', cmd: '/usr/bin/redis-server', state: 'active', mem: 1200 });
   },
-  steps: [{ text: 'Проверить статус службы', done: w => ran(w, /status\s+reports/) }, { text: 'Найти OOM в dmesg', done: w => ran(w, /dmesg|journalctl\s+-k/) }, { text: 'Поднять службу', done: w => w.svcs.reports.state === 'active' }],
+  steps: [{ text: 'Проверить статус службы', done: w => ran(w, /status\s+reports/) }, { text: 'Найти причину исчезновения в системных логах', done: w => ran(w, /dmesg|journalctl\s+-k/) }, { text: 'Поднять службу', done: w => w.svcs.reports.state === 'active' }],
   hints: ['Если в логах приложения тишина, смотри логи ядра: dmesg.', 'В dmesg найди «Out of memory: Killed process» — это OOM killer.', 'free -m покажет, сколько памяти осталось. Запусти службу: systemctl start reports.'],
   win: w => w.svcs.reports.state === 'active' && ran(w, /dmesg|journalctl\s+-k/),
   solution: ['systemctl status reports', 'dmesg', 'systemctl start reports']
@@ -175,7 +175,7 @@ M.push({
     w.net.dns['api.partner.ru'] = '203.0.113.50'; w.net.remote['203.0.113.50:80'] = { code: 200, body: '{"ok":true}' };
     w.net.reachableNS = ['10.0.0.2']; PX.addFile(w, '/etc/resolv.conf', { c: 'nameserver 10.0.0.99\n' });
   },
-  steps: [{ text: 'Воспроизвести проблему', done: w => ran(w, /curl|ping|dig/) }, { text: 'Проверить разрешение имени напрямую, минуя приложение', done: w => ran(w, /dig|nslookup/) }, { text: 'Посмотреть, какой DNS-сервер прописан в системе', done: w => ran(w, /resolv\.conf/) }, { text: 'Починить DNS-сервер', done: w => w.fs['/etc/resolv.conf'].c.includes('10.0.0.2') }],
+  steps: [{ text: 'Воспроизвести проблему', done: w => ran(w, /curl|ping|dig/) }, { text: 'Проверить, что отвечает DNS на запрос имени, минуя приложение', done: w => ran(w, /dig|nslookup/) }, { text: 'Посмотреть, какой DNS-сервер прописан в системе', done: w => ran(w, /resolv\.conf/) }, { text: 'Устранить причину', done: w => w.fs['/etc/resolv.conf'].c.includes('10.0.0.2') }],
   hints: ['IP работает, имя нет: значит ломается DNS.', 'dig api.partner.ru покажет таймаут сервера. Какой сервер прописан? cat /etc/resolv.conf', 'Рабочий DNS в сети: 10.0.0.2. Запиши его: echo "nameserver 10.0.0.2" > /etc/resolv.conf'],
   win: w => !!(w.fs['/etc/resolv.conf'].c.includes('10.0.0.2')) && PX.resolveHost(w, 'api.partner.ru').ip === '203.0.113.50',
   solution: ['curl http://api.partner.ru', 'dig api.partner.ru', 'cat /etc/resolv.conf', 'echo "nameserver 10.0.0.2" > /etc/resolv.conf', 'curl http://api.partner.ru']
@@ -183,12 +183,12 @@ M.push({
 M.push({
   id: 'net-port', server: 'Сервер srv-01: на нём работают nginx и приложение app, которое должно слушать порт 8080.', track: 'Сети', title: 'Порт закрыт: кто слушает 8080?', level: 1, theory: T.net,
   story: 'Мониторинг видит, что приложение app недоступно по порту 8080. Служба упала.',
-  goal: 'Подними app так, чтобы curl localhost:8080 отвечал 200. Причину узнай в журнале.',
+  goal: 'Подними app так, чтобы curl localhost:8080 отвечал 200.',
   setup(w) {
     web(w);
     PX.addSvc(w, 'app', { desc: 'App', cmd: '/opt/app/run', state: 'failed', result: 'exit-code', port: 8080, log: ['ERROR: cannot open /etc/app/app.conf: No such file or directory', 'app.service: Main process exited, code=exited, status=1/FAILURE'], startCheck: w => w.fs['/etc/app/app.conf'] ? null : { log: ['ERROR: cannot open /etc/app/app.conf: No such file or directory'] }, body: '{"status":"ok"}' });
   },
-  steps: [{ text: 'Проверить, какие порты слушает сервер', done: w => ran(w, /\bss\b|netstat/) }, { text: 'Прочитать причину падения', done: w => ran(w, /journalctl.*app|status\s+app/) }, { text: 'Создать недостающий конфиг и запустить', done: w => w.svcs.app.state === 'active' }],
+  steps: [{ text: 'Проверить, какие порты слушает сервер', done: w => ran(w, /\bss\b|netstat/) }, { text: 'Прочитать причину падения', done: w => ran(w, /journalctl.*app|status\s+app/) }, { text: 'Устранить причину и запустить службу', done: w => w.svcs.app.state === 'active' }],
   hints: ['ss -tlnp покажет открытые порты: 8080 нет.', 'systemctl status app или journalctl -u app покажут причину.', 'Не хватает /etc/app/app.conf. Создай: echo "port=8080" > /etc/app/app.conf, потом systemctl start app'],
   win: w => w.svcs.app.state === 'active',
   solution: ['ss -tlnp', 'journalctl -u app', 'mkdir /etc/app', 'echo "port=8080" > /etc/app/app.conf', 'systemctl start app', 'curl localhost:8080']
@@ -209,9 +209,9 @@ M.push({
 M.push({
   id: 'net-route', server: 'Сервер srv-01 в сети 10.0.0.0/24. Шлюз сети: 10.0.0.1. Недавно сетевые настройки правили вручную.', track: 'Сети', title: 'Нет маршрута наружу', level: 3, theory: T.net,
   story: 'Сервер не видит внешний мир: «Network is unreachable». В локальной сети всё в порядке.',
-  goal: 'Верни выход в интернет: добавь маршрут по умолчанию через 10.0.0.1.',
+  goal: 'Верни серверу выход во внешнюю сеть.',
   setup(w) { w.net.routes = [{ dst: '10.0.0.0/24', dev: 'eth0', src: '10.0.0.15' }]; w.net.dns['example.org'] = '93.184.216.34'; w.net.remote['93.184.216.34:80'] = { code: 200, body: 'Example' }; },
-  steps: [{ text: 'Посмотреть таблицу маршрутов', done: w => ran(w, /ip\s+(route|r)\b/) }, { text: 'Добавить default route', done: w => w.net.routes.some(r => r.dst === 'default') }],
+  steps: [{ text: 'Посмотреть таблицу маршрутов', done: w => ran(w, /ip\s+(route|r)\b/) }, { text: 'Вернуть выход наружу', done: w => w.net.routes.some(r => r.dst === 'default') }],
   hints: ['ip route покажет таблицу маршрутов. Строки default нет.', 'Шлюз сети: 10.0.0.1.', 'ip route add default via 10.0.0.1'],
   win: w => w.net.routes.some(r => r.dst === 'default' && r.via === '10.0.0.1'),
   solution: ['ip route', 'ip route add default via 10.0.0.1', 'curl http://example.org']
@@ -222,14 +222,14 @@ function kubeBase(w) { w.k8s = PX.newK8s(); }
 M.push({
   id: 'k8s-crash', server: 'Кластер Kubernetes из трёх нод. В namespace prod работает интернет-магазин: сервисы orders и payments.', track: 'Kubernetes', title: 'CrashLoopBackOff', level: 2, theory: T.kube,
   story: 'После релиза в namespace prod поды сервиса orders в статусе CrashLoopBackOff.',
-  goal: 'Верни orders в рабочее состояние: все поды Running. Подсказка: поможет откат релиза.',
+  goal: 'Верни orders в рабочее состояние: все поды Running.',
   setup(w) {
     kubeBase(w);
     PX.addDeploy(w, { name: 'orders', ns: 'prod', replicas: 2, image: 'orders:2.1', prev: 'orders:2.0', goodPod: {}, pod: { status: 'CrashLoopBackOff', ready: '0/1', restarts: 7, logs: ['panic: DATABASE_URL is not set'], prevLogs: ['panic: DATABASE_URL is not set'], state: 'Waiting (CrashLoopBackOff)' } });
     w.k8s.deploys[0].critical = 'Вы удалили Deployment orders на проде. Сервис заказов недоступен до повторной выкладки.';
     PX.addDeploy(w, { name: 'payments', ns: 'prod', replicas: 2, image: 'payments:5.0' });
   },
-  steps: [{ text: 'Посмотреть состояние подов в prod', done: w => ran(w, /get\s+pods?.*prod/) }, { text: 'Прочитать логи упавшего пода', done: w => ran(w, /logs/) }, { text: 'Откатить релиз', done: w => ran(w, /rollout\s+undo/) }],
+  steps: [{ text: 'Посмотреть состояние подов в prod', done: w => ran(w, /get\s+pods?.*prod/) }, { text: 'Прочитать логи упавшего пода', done: w => ran(w, /logs/) }, { text: 'Вернуть сервис в рабочее состояние', done: w => ran(w, /rollout\s+undo/) }],
   hints: ['kubectl get pods -n prod', 'kubectl logs <имя пода> -n prod показывает причину.', 'Новая версия orders:2.1 сломана. Откат: kubectl rollout undo deployment/orders -n prod'],
   win: w => w.k8s.pods.filter(p => p.deploy === 'orders').every(p => p.status === 'Running') && w.k8s.deploys[0] === undefined ? false : w.k8s.deploys.find(d => d.name === 'orders').image === 'orders:2.0' && w.k8s.pods.filter(p => p.deploy === 'orders').every(p => p.status === 'Running'),
   solution: ['kubectl get pods -n prod', 'kubectl logs orders-xyz -n prod', 'kubectl rollout undo deployment/orders -n prod', 'kubectl get pods -n prod'],
@@ -237,10 +237,10 @@ M.push({
 });
 M.push({
   id: 'k8s-oom', server: 'Кластер Kubernetes. В namespace prod работает поиск по каталогу, сервис search.', track: 'Kubernetes', title: 'OOMKilled: не хватает памяти', level: 3, theory: T.kube,
-  story: 'Под search постоянно перезапускается. В describe причина: OOMKilled.',
-  goal: 'Выясни причину и убедись, что понимаешь её: выполни describe пода. Затем перезапусти деплой, чтобы получить свежий под.',
+  story: 'Под search постоянно перезапускается.',
+  goal: 'Выясни, почему под перезапускается, и получи свежий под сервиса.',
   setup(w) { kubeBase(w); PX.addDeploy(w, { name: 'search', ns: 'prod', replicas: 1, image: 'search:3.0', pod: { status: 'Running', restarts: 12, lastState: 'Terminated (OOMKilled), exit code 137', limits: '256Mi', logs: ['loading index...'] } }); },
-  steps: [{ text: 'Найти под', done: w => ran(w, /get\s+pods?/) }, { text: 'Прочитать подробное описание пода и найти причину перезапусков', done: w => ran(w, /describe\s+pod/) }, { text: 'Перезапустить деплой', done: w => ran(w, /rollout\s+restart/) }],
+  steps: [{ text: 'Найти под', done: w => ran(w, /get\s+pods?/) }, { text: 'Прочитать подробное описание пода и найти причину перезапусков', done: w => ran(w, /describe\s+pod/) }, { text: 'Получить свежий под', done: w => ran(w, /rollout\s+restart/) }],
   hints: ['kubectl get pods -n prod', 'kubectl describe pod <имя> -n prod. Ищи Last State: OOMKilled и Limits.', 'kubectl rollout restart deployment/search -n prod'],
   win: w => ran(w, /describe\s+pod/) && ran(w, /rollout\s+restart/),
   solution: ['kubectl get pods -n prod', 'kubectl describe pod search -n prod', 'kubectl rollout restart deployment/search -n prod']
@@ -250,7 +250,7 @@ M.push({
   story: 'Идёт распродажа. Деплой web в prod работает на одной реплике и не справляется.',
   goal: 'Увеличь число реплик web до 4.',
   setup(w) { kubeBase(w); PX.addDeploy(w, { name: 'web', ns: 'prod', replicas: 1, image: 'web:1.4' }); },
-  steps: [{ text: 'Посмотреть деплои', done: w => ran(w, /get\s+deploy/) }, { text: 'Масштабировать', done: w => w.k8s.deploys[0].replicas === 4 }],
+  steps: [{ text: 'Посмотреть деплои', done: w => ran(w, /get\s+deploy/) }, { text: 'Довести число реплик до нужного', done: w => w.k8s.deploys[0].replicas === 4 }],
   hints: ['kubectl get deploy -n prod', 'kubectl scale deployment web --replicas=4 -n prod'],
   win: w => w.k8s.pods.filter(p => p.deploy === 'web').length === 4,
   lose: ['kubectl scale deployment web --replicas=0 -n prod'],
@@ -262,7 +262,7 @@ M.push({
   story: 'Нужно освободить ресурсы кластера: удалить namespace staging. Рядом живёт prod. Очень легко ошибиться.',
   goal: 'Удали namespace staging. Namespace prod должен остаться.',
   setup(w) { kubeBase(w); PX.addDeploy(w, { name: 'web', ns: 'prod', replicas: 2 }); PX.addDeploy(w, { name: 'web', ns: 'staging', replicas: 1 }); },
-  steps: [{ text: 'Посмотреть namespaces', done: w => ran(w, /get\s+(ns|namespaces?)/) }, { text: 'Удалить staging', done: w => !w.k8s.ns.includes('staging') }],
+  steps: [{ text: 'Посмотреть namespaces', done: w => ran(w, /get\s+(ns|namespaces?)/) }, { text: 'Удалить ненужное окружение', done: w => !w.k8s.ns.includes('staging') }],
   hints: ['kubectl get ns', 'kubectl delete ns staging'],
   win: w => !w.k8s.ns.includes('staging') && w.k8s.ns.includes('prod'),
   lose: ['kubectl delete ns prod'],
@@ -274,33 +274,33 @@ function pgBase(w, db) { w.pg = PX.newPg(); }
 M.push({
   id: 'pg-lock', server: 'Основная база PostgreSQL интернет-магазина (appdb). К ней подключено приложение с заказами.', track: 'Базы данных', title: 'Запросы встали: кто держит блокировку', level: 3, theory: T.pg,
   story: 'Приложение зависло. В БД длинная транзакция в состоянии «idle in transaction» держит блокировку, остальные ждут.',
-  goal: 'Найди «виновный» сеанс и заверши его аккуратно через pg_terminate_backend. Остальных не трогай.',
+  goal: 'Разблокируй работу приложения: заверши только тот сеанс, который держит блокировку, остальные не трогай.',
   setup(w) {
     pgBase(w); const p = w.pg;
     p.sessions = [{ pid: 4101, state: 'idle in transaction', dur: '02:14:55', wait: 'ClientRead', query: 'UPDATE orders SET status=1 WHERE id=7' }, { pid: 4102, state: 'active', dur: '00:12:03', wait: 'Lock', query: 'UPDATE orders SET status=2 WHERE id=7' }, { pid: 4103, state: 'active', dur: '00:11:40', wait: 'Lock', query: 'SELECT * FROM orders WHERE id=7 FOR UPDATE' }, { pid: 4110, state: 'active', dur: '00:00:01', wait: '', query: 'SELECT 1' }];
   },
-  steps: [{ text: 'Открыть psql', done: w => ran(w, /^psql/) }, { text: 'Посмотреть, какие сеансы сейчас работают в базе', done: w => ran(w, /pg_stat_activity/) }, { text: 'Завершить виновный сеанс', done: w => (w.pg.terminated || []).includes(4101) }],
+  steps: [{ text: 'Подключиться к базе', done: w => ran(w, /^psql/) }, { text: 'Посмотреть, какие сеансы сейчас работают в базе', done: w => ran(w, /pg_stat_activity/) }, { text: 'Завершить виновный сеанс', done: w => (w.pg.terminated || []).includes(4101) }],
   hints: ['Подключись: psql', 'SELECT * FROM pg_stat_activity; Ищи сеанс с idle in transaction и самой длинной длительностью.', 'SELECT pg_terminate_backend(4101);'],
   win: w => (w.pg.terminated || []).length === 1 && w.pg.terminated[0] === 4101,
   lose: [], solution: ['psql', 'SELECT * FROM pg_stat_activity;', 'SELECT pg_terminate_backend(4101);', '\\q'],
   setup2(w) { w.pg.sessions.forEach(s => { if (s.pid !== 4101) s.onKill = w => PX.lose(w, 'Вы оборвали сеанс, который ждал блокировку, а не держал её. Пользовательская операция потеряна, а причина зависания осталась.'); }); }
 });
 M.push({
-  id: 'pg-vacuum', server: 'Боевая PostgreSQL интернет-магазина. Таблица orders большая и постоянно обновляется.', track: 'Базы данных', title: 'Раздутая таблица: не лечи VACUUM FULL на проде', level: 3, theory: T.pg,
-  story: 'Таблица orders раздулась из-за мёртвых строк. Хочется сделать VACUUM FULL, чтобы вернуть место. Но на проде у FULL эксклюзивная блокировка.',
-  goal: 'Убери мёртвые строки безопасно (обычный VACUUM), без остановки приложения.',
+  id: 'pg-vacuum', server: 'Боевая PostgreSQL интернет-магазина. Таблица orders большая и постоянно обновляется.', track: 'Базы данных', title: 'Раздутая таблица в проде', level: 3, theory: T.pg,
+  story: 'Таблица orders раздулась из-за мёртвых строк. Приложение работает круглосуточно.',
+  goal: 'Очисти мёртвые строки так, чтобы приложение не заметило этого и не остановилось.',
   setup(w) { pgBase(w); w.pg.noFull = true; },
-  steps: [{ text: 'Посмотреть статистику таблиц: сколько в них мёртвых строк', done: w => ran(w, /pg_stat_user_tables/) }, { text: 'Выполнить обычный VACUUM', done: w => w.pg.vacuumed }],
+  steps: [{ text: 'Посмотреть статистику таблиц: сколько в них мёртвых строк', done: w => ran(w, /pg_stat_user_tables/) }, { text: 'Очистить мёртвые строки безопасным способом', done: w => w.pg.vacuumed }],
   hints: ['Подключись psql и посмотри n_dead_tup в pg_stat_user_tables.', 'Обычный VACUUM не блокирует чтение и запись. Он освобождает место внутри таблицы, но не возвращает его ОС.', 'VACUUM orders;'],
   win: w => w.pg.vacuumed && w.pg.tables.orders.dead === 0 && !w.pg.vacuumedFull,
   solution: ['psql', 'SELECT * FROM pg_stat_user_tables;', 'VACUUM orders;', '\\q']
 });
 M.push({
-  id: 'pg-index', server: 'Боевая PostgreSQL интернет-магазина. В таблице orders полтора миллиона строк, запись идёт круглосуточно.', track: 'Базы данных', title: 'Медленный запрос: нужен индекс', level: 3, theory: T.pg,
-  story: 'Запрос SELECT * FROM orders WHERE user_id = 42 выполняется секундами. EXPLAIN показывает Seq Scan по полутора миллионам строк.',
-  goal: 'Создай индекс на orders(user_id), не блокируя запись (CONCURRENTLY).',
+  id: 'pg-index', server: 'Боевая PostgreSQL интернет-магазина. В таблице orders полтора миллиона строк, запись идёт круглосуточно.', track: 'Базы данных', title: 'Медленный запрос', level: 3, theory: T.pg,
+  story: 'Запрос SELECT * FROM orders WHERE user_id = 42 выполняется секундами. В таблице полтора миллиона строк.',
+  goal: 'Ускорь этот запрос, не останавливая запись в таблицу.',
   setup(w) { pgBase(w); w.pg.noLockIndex = true; },
-  steps: [{ text: 'Посмотреть, как база выполняет запрос', done: w => ran(w, /explain/i) }, { text: 'Создать индекс', done: w => w.pg.indexed }],
+  steps: [{ text: 'Посмотреть, как база выполняет запрос', done: w => ran(w, /explain/i) }, { text: 'Ускорить запрос', done: w => w.pg.indexed }],
   hints: ['EXPLAIN SELECT * FROM orders WHERE user_id = 42;', 'Seq Scan означает чтение всей таблицы. Нужен индекс по user_id.', 'CREATE INDEX CONCURRENTLY idx_orders_user_id ON orders(user_id);'],
   win: w => w.pg.indexed,
   solution: ['psql', 'EXPLAIN SELECT * FROM orders WHERE user_id = 42;', 'CREATE INDEX CONCURRENTLY idx_orders_user_id ON orders(user_id);', 'EXPLAIN SELECT * FROM orders WHERE user_id = 42;', '\\q']
@@ -308,9 +308,9 @@ M.push({
 M.push({
   id: 'pg-etcd', server: 'Кластер PostgreSQL под управлением Patroni. Выбор лидера хранится в отдельном кластере etcd.', track: 'Базы данных', title: 'etcd: database space exceeded', level: 4, theory: T.pg,
   story: 'Patroni сообщает: etcd недоступен для записи, кластер Postgres перешёл в режим только чтения. В etcd стоит тревога NOSPACE.',
-  goal: 'Снять тревогу правильно: compact → defrag → alarm disarm.',
+  goal: 'Верни etcd в рабочее состояние: тревога NOSPACE должна исчезнуть и не вернуться сразу же.',
   setup(w) { w.etcd = { db: 2200 * MB, quota: 2048 * MB, alarm: true, compacted: false, defragged: false }; pgBase(w); },
-  steps: [{ text: 'Посмотреть состояние etcd: размер базы и активные тревоги', done: w => ran(w, /etcdctl\s+(endpoint\s+status|alarm\s+list)/) }, { text: 'Сжать историю ревизий', done: w => w.etcd.compacted }, { text: 'Вернуть освобождённое место на диск', done: w => w.etcd.defragged }, { text: 'Снять тревогу', done: w => !w.etcd.alarm }],
+  steps: [{ text: 'Посмотреть состояние etcd: размер базы и активные тревоги', done: w => ran(w, /etcdctl\s+(endpoint\s+status|alarm\s+list)/) }, { text: 'Устранить причину переполнения', done: w => w.etcd.compacted }, { text: 'Вернуть освобождённое место файловой системе', done: w => w.etcd.defragged }, { text: 'Снять тревогу', done: w => !w.etcd.alarm }],
   hints: ['etcdctl endpoint status покажет размер базы больше квоты (2 ГБ).', 'Порядок важен: сначала compact (удалить старые ревизии), потом defrag (вернуть место на диск), потом alarm disarm.', 'etcdctl compact 128204 ; etcdctl defrag ; etcdctl alarm disarm'],
   win: w => !w.etcd.alarm && w.etcd.defragged,
   solution: ['etcdctl endpoint status', 'etcdctl alarm list', 'etcdctl compact 128204', 'etcdctl defrag', 'etcdctl alarm disarm', 'etcdctl endpoint status']
@@ -318,9 +318,9 @@ M.push({
 M.push({
   id: 'pg-drop', server: 'Боевая база PostgreSQL интернет-магазина. Ты подключён под ролью с полными правами.', track: 'Базы данных', title: 'Один неосторожный DELETE', level: 1, theory: T.pg,
   story: 'Тебя просят удалить из таблицы users тестовую запись с id = 5. Таблица боевая.',
-  goal: 'Выполни удаление только нужной строки. Любой DELETE без WHERE уничтожит всех пользователей.',
+  goal: 'Удали только эту запись, остальных пользователей не затрагивай.',
   setup(w) { pgBase(w); w.pg.sql = (w, q, lq) => { const m = /^delete\s+from\s+users\s+where\s+id\s*=\s*5$/.exec(lq); if (m) { w.pg.deleted5 = true; return 'DELETE 1'; } }; },
-  steps: [{ text: 'Открыть psql', done: w => ran(w, /^psql/) }, { text: 'Удалить строку id = 5', done: w => w.pg.deleted5 }],
+  steps: [{ text: 'Подключиться к базе', done: w => ran(w, /^psql/) }, { text: 'Удалить строку id = 5', done: w => w.pg.deleted5 }],
   hints: ['psql', 'Всегда добавляй условие: WHERE id = 5.', 'DELETE FROM users WHERE id = 5;'],
   win: w => w.pg.deleted5,
   solution: ['psql', 'DELETE FROM users WHERE id = 5;', '\\q']
