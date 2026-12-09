@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Практикум DevOps: миссии без флагов</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">⚙️ Практикум <span>DevOps / SRE</span></div>
+  <div class="top-actions">
+    <span id="score" class="pill"></span>
+    <button id="btn-exam" class="btn">Режим экзамена</button>
+    <button id="btn-reset" class="btn ghost" title="Сбросить прогресс">Сброс</button>
+  </div>
+</header>
+<div class="layout">
+  <nav id="list" class="side" aria-label="Миссии"></nav>
+  <main class="main">
+    <section id="intro" class="card">
+      <h1>Добро пожаловать на дежурство</h1>
+      <p>Это тренажёр без флагов. Ты получаешь «инцидент» на сервере, ищешь причину в терминале и чинишь. Миссия засчитывается по твоим действиям.</p>
+      <ul>
+        <li>Терминал это эмулятор: команды работают как на настоящем сервере, но не все. Список команд: <code>help</code>.</li>
+        <li>У каждой миссии есть цель, промежуточные ачивки (они подсказывают направление), три-четыре подсказки и ссылка на теорию.</li>
+        <li>Можно проиграть: удалил данные, положил прод, и миссия начинается заново.</li>
+        <li>Режим экзамена: несколько случайных миссий, таймер, без подсказок.</li>
+      </ul>
+      <p class="muted">Выбери миссию слева. Это концепт: сейчас миссий мало, дальше будет больше.</p>
+    </section>
+    <section id="mission" class="hidden">
+      <div class="card">
+        <div class="mhead"><h2 id="m-title"></h2><span id="m-meta" class="pill"></span></div>
+        <p id="m-story"></p>
+        <p class="goal"><b>Главная цель:</b> <span id="m-goal"></span></p>
+        <div class="cols">
+          <div><h3>Ачивки</h3><ul id="m-steps" class="steps"></ul></div>
+          <div>
+            <h3>Помощь</h3>
+            <div id="m-hints"></div>
+            <button id="btn-hint" class="btn">Подсказка (0)</button>
+            <a id="m-theory" class="btn ghost" target="_blank" rel="noopener">📖 Теория</a>
+            <button id="btn-restart" class="btn ghost">Начать заново</button>
+          </div>
+        </div>
+      </div>
+      <div class="term-wrap">
+        <div id="term" class="term" tabindex="0" aria-label="Терминал"></div>
+        <div class="inline"><span id="prompt"></span><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Команда"></div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="overlay" class="overlay hidden"><div class="modal" id="modal"></div></div>
+<div id="exambar" class="exambar hidden"></div>
+<script src="px-core.js"></script>
+<script src="px-sys.js"></script>
+<script src="px-kube.js"></script>
+<script src="missions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
