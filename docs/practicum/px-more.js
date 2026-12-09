@@ -90,12 +90,12 @@ C.iptables = (w, a) => {
 function G(w) { return w.git; }
 function gitRoot(w) { const g = w.git; return g ? g.root : null; }
 function rel(g, p) { return p.slice(g.root.length + 1); }
-function wtree(w) { const g = G(w), o = {}; for (const k of PX.under(w, g.root)) { if (k === g.root || k.startsWith(g.root + '/.git') || w.fs[k].t !== 'f') continue; o[rel(g, k)] = ftext(w.fs[k]); } return o; }
+function wtree(w) { const g = G(w), o = {}; for (const k of PX.under(w, g.root)) { if (k === g.root || (k === g.root + '/.git' || k.startsWith(g.root + '/.git/')) || w.fs[k].t !== 'f') continue; o[rel(g, k)] = ftext(w.fs[k]); } return o; }
 function snap(g, id) { return id ? g.commits[id].snap : {}; }
 let gcnt = 1;
 function cid() { return (gcnt++ * 2654435761 >>> 0).toString(16).padStart(8, '0').slice(0, 7); }
 function head(g) { return g.branches[g.HEAD]; }
-function restore(w, s) { const g = G(w); for (const k of PX.under(w, g.root)) { if (k === g.root || k.startsWith(g.root + '/.git') || w.fs[k].t !== 'f') continue; delete w.fs[k]; } for (const p in s) PX.addFile(w, g.root + '/' + p, { c: s[p] }); }
+function restore(w, s) { const g = G(w); for (const k of PX.under(w, g.root)) { if (k === g.root || (k === g.root + '/.git' || k.startsWith(g.root + '/.git/')) || w.fs[k].t !== 'f') continue; delete w.fs[k]; } for (const p in s) PX.addFile(w, g.root + '/' + p, { c: s[p] }); }
 function anc(g, id) { const s = new Set(), st = [id]; while (st.length) { const x = st.pop(); if (!x || s.has(x)) continue; s.add(x); const c = g.commits[x]; (c.parents || []).forEach(p => st.push(p)); } return s; }
 PX.gitInit = function (w, root, files, msg) { const g = w.git = { root, branches: {}, HEAD: 'main', commits: {}, staged: {}, remote: {}, pushed: [], merging: null }; PX.addDir(w, root + '/.git'); const id = cid(); g.commits[id] = { msg: msg || 'initial', parents: [], snap: Object.assign({}, files) }; g.branches.main = id; restore(w, files); return g; };
 PX.gitCommit = function (w, msg, files, branch) { const g = G(w); const par = g.branches[branch || g.HEAD]; const id = cid(); g.commits[id] = { msg, parents: par ? [par] : [], snap: Object.assign({}, files || snap(g, par)) }; g.branches[branch || g.HEAD] = id; return id; };
@@ -194,15 +194,15 @@ C.patronictl = (w, a) => {
     const lead = mem.find(m => m.role === 'Leader'); const ci = a.indexOf('--candidate'); const cand = ci >= 0 ? mem.find(m => m.name === a[ci + 1]) : mem.find(m => m.role === 'Replica' && m.state === 'running');
     if (!cand || cand === lead) return E('Error: No candidate found to ' + (a.includes('failover') ? 'failover' : 'switchover') + ' to');
     if (a.includes('switchover') && lead && lead.state !== 'running') return E('Error: Leader is not running, use failover');
-    if (lead) { lead.role = 'Replica'; } cand.role = 'Leader'; p.switched = cand.name; return R('Successfully ' + (a.includes('failover') ? 'failed over' : 'switched over') + ' to "' + cand.name + '"');
+    if (lead) { lead.role = 'Replica'; } cand.role = 'Leader'; p.switched = cand.name; p.op = a.includes('failover') ? 'failover' : 'switchover'; return R('Successfully ' + (a.includes('failover') ? 'failed over' : 'switched over') + ' to "' + cand.name + '"');
   }
   return E('Usage: patronictl [OPTIONS] COMMAND [ARGS]');
 };
 const pl = PX.psqlLine;
 PX.psqlLine = function (w, line) {
   const p = w.pg, q = line.trim().replace(/;$/, ''), lq = q.toLowerCase();
-  const tm = /pg_terminate_backend\(pid\)\s+from\s+pg_stat_activity\s+where\s+(.*)$/.exec(lq);
-  if (tm) { const cond = tm[1]; const wantIdle = /state\s*=\s*'idle'/.test(cond), wantIdleTx = /state\s*=\s*'idle in transaction'/.test(cond); const old = (cond.match(/interval\s+'(\d+)\s*minutes?'/) || [])[1];
+  const tm = /pg_terminate_backend\(pid\)\s+from\s+pg_stat_activity(?:\s+where\s+(.*))?$/.exec(lq);
+  if (tm) { const cond = tm[1] || ''; const wantIdle = /state\s*=\s*'idle'/.test(cond), wantIdleTx = /state\s*=\s*'idle in transaction'/.test(cond); const old = (cond.match(/interval\s+'(\d+)\s*minutes?'/) || [])[1];
     if (!wantIdle && !wantIdleTx) { PX.lose(w, 'Вы оборвали и активные запросы приложения. Пользователи увидели ошибки на оплате, часть заказов потеряна.'); return ''; }
     const kill = p.sessions.filter(s => (wantIdleTx ? s.state === 'idle in transaction' : s.state === 'idle')); kill.forEach(s => p.sessions.splice(p.sessions.indexOf(s), 1)); p.terminated = (p.terminated || []).concat(kill.map(s => s.pid)); p.killedIdle = true;
     return ' pg_terminate_backend\n----------------------\n' + kill.slice(0, 5).map(() => ' t').join('\n') + (kill.length > 5 ? '\n(' + kill.length + ' rows)' : '\n(' + kill.length + ' rows)'); }
@@ -220,4 +220,14 @@ C.pg_restore = (w, a) => {
   return R('');
 };
 PX.unsupported.delete('pg_restore');
+
+/* inodes, du --inodes, touch */
+PX.inodePct = (w, m) => { m = m || '/'; const mm = w.mounts[m]; const tot = mm.inodes || 1310720; let used = (mm.inodesUsed !== undefined ? mm.inodesUsed : Math.round(tot * 0.07)); for (const k in w.fs) if (w.fs[k].t === 'f' && PX.mountOf(w, k) === m) used += (w.fs[k].n || 0); return Math.round(used / tot * 100); };
+const du0 = C.du;
+C.du = (w, a) => { if (!a.includes('--inodes')) return du0(w, a); const { f, L, pos } = pa(a.filter(x => x !== '--inodes'), 'd'); const dep = f.d !== undefined ? +f.d : 1; const p = resolve(w, pos[0] || '.'); const out = []; const cnt = q => PX.under(w, q).reduce((s, k) => s + (w.fs[k].t === 'f' ? (w.fs[k].n || 1) : 1), 0); PX.children(w, p).filter(k => w.fs[k].t === 'd').forEach(k => out.push(cnt(k) + '\t' + k)); out.push(cnt(p) + '\t' + p); return R(out.join('\n')); };
+const touch0 = C.touch; C.touch = (w, a) => PX.inodePct(w, PX.mountOf(w, resolve(w, a[0] || '/'))) >= 100 ? E("touch: cannot touch '" + a[0] + "': No space left on device") : touch0(w, a);
+/* git: служебное для миссий */
+PX.gitReach = (w, id) => Object.values(w.git.branches).some(b => anc(w.git, b).has(id));
+PX.gitAnc = (w, id) => anc(w.git, id);
+PX.gitSnap = (w, id) => snap(w.git, id);
 })(typeof window !== 'undefined' ? window : globalThis);

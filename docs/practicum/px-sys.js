@@ -154,10 +154,11 @@ C.nice = () => R('0');
 
 /* ---------- сеть ---------- */
 function nameservers(w) { const n = w.fs['/etc/resolv.conf']; return n ? PX.fileText(n).split('\n').filter(l => /^nameserver\s+/.test(l)).map(l => l.split(/\s+/)[1]) : []; }
-PX.resolveHost = function (w, host) {
+PX.resolveHost = function (w, host, o) {
+  o = o || {};
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return { ip: host };
   if (host === 'localhost') return { ip: '127.0.0.1' };
-  const h = w.fs['/etc/hosts']; if (h) { for (const l of PX.fileText(h).split('\n')) { const p = l.trim().split(/\s+/); if (p.slice(1).includes(host)) return { ip: p[0] }; } }
+  const h = o.noHosts ? null : w.fs['/etc/hosts']; if (h) { for (const l of PX.fileText(h).split('\n')) { const p = l.trim().split(/\s+/); if (p.slice(1).includes(host)) return { ip: p[0] }; } }
   const ns = nameservers(w);
   if (!ns.length) return { err: 'timeout' };
   for (const s of ns) if (w.net.reachableNS.includes(s)) { const ip = w.net.dns[host]; return ip ? { ip, ns: s } : { err: 'nxdomain', ns: s }; }
@@ -200,7 +201,7 @@ C.dig = (w, a) => {
   const { pos } = pa(a); const host = pos.find(x => !x.startsWith('@') && !x.startsWith('+')) || '.'; const short = a.includes('+short'); const at = (pos.find(x => x.startsWith('@')) || '').slice(1);
   let r;
   if (at) r = w.net.reachableNS.includes(at) ? (w.net.dns[host] ? { ip: w.net.dns[host], ns: at } : { err: 'nxdomain', ns: at }) : { err: 'timeout' };
-  else r = PX.resolveHost(w, host);
+  else r = PX.resolveHost(w, host, { noHosts: true });
   const srv = at || nameservers(w)[0] || '127.0.0.53';
   if (r.err === 'timeout') return R(';; communications error to ' + srv + '#53: timed out\n;; communications error to ' + srv + '#53: timed out\n;; no servers could be reached', 9);
   if (short) return R(r.err ? '' : r.ip);
@@ -210,7 +211,8 @@ C.dig = (w, a) => {
   if (stats) o.push(';; Query time: 3 msec', ';; SERVER: ' + srv + '#53(' + srv + ') (UDP)', ';; WHEN: Wed Dec 09 14:05:11 UTC 2026', ';; MSG SIZE  rcvd: 60');
   return R(o.join('\n'));
 };
-C.nslookup = C.host = (w, a) => { const host = a.filter(x => x[0] !== '-')[0]; const r = PX.resolveHost(w, host); if (r.err === 'timeout') return E(';; communications error: timed out; no servers could be reached', 1); if (r.err) return E("** server can't find " + host + ': NXDOMAIN', 1); return R('Name:\t' + host + '\nAddress: ' + r.ip); };
+C.getent = (w, a) => { const host = a[1]; const r = PX.resolveHost(w, host); return r.err ? R('', 2) : R(pad(r.ip, 16) + host); };
+C.nslookup = C.host = (w, a) => { const host = a.filter(x => x[0] !== '-')[0]; const r = PX.resolveHost(w, host, { noHosts: true }); if (r.err === 'timeout') return E(';; communications error: timed out; no servers could be reached', 1); if (r.err) return E("** server can't find " + host + ': NXDOMAIN', 1); return R('Name:\t' + host + '\nAddress: ' + r.ip); };
 const HTTP = { 200: 'OK', 301: 'Moved Permanently', 302: 'Found', 403: 'Forbidden', 404: 'Not Found', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Time-out' };
 PX.httpStatus = HTTP;
 C.curl = (w, a) => {
@@ -268,7 +270,7 @@ PX.dockerSync = dockerSync;
 C.docker = (w, a) => {
   const d = w.docker; if (!d) return E('Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?');
   const [sub, sub2] = a; const f = pa(a.slice(1)).f;
-  if (sub === 'ps') { const list = d.containers.filter(c => f.a || c.status === 'running'); return R(['CONTAINER ID   IMAGE                     COMMAND   CREATED       STATUS         NAMES'].concat(list.map(c => pad(c.id, 15) + pad(c.image, 26) + pad('"/entry"', 10) + pad('3 weeks ago', 14) + pad(c.status === 'running' ? 'Up 3 weeks' : 'Exited (0) 2 weeks ago', 15) + c.name)).join('\n')); }
+  if (sub === 'ps') { const list = d.containers.filter(c => f.a || c.status === 'running' || c.status === 'restarting'); return R(['CONTAINER ID   IMAGE                     COMMAND   CREATED       STATUS         NAMES'].concat(list.map(c => pad(c.id, 15) + pad(c.image, 26) + pad('"/entry"', 10) + pad('3 weeks ago', 14) + pad(c.status === 'running' ? 'Up 3 weeks' : c.status === 'restarting' ? 'Restarting (1) 9 seconds ago' : 'Exited (0) 2 weeks ago', 15) + c.name)).join('\n')); }
   if (sub === 'images') return R(['REPOSITORY                TAG       IMAGE ID       CREATED        SIZE'].concat(d.images.map(i => pad(i.repo, 26) + pad(i.tag, 10) + pad(i.id, 15) + pad(i.created || '3 weeks ago', 15) + hs(i.size).replace(/(\d)([KMG])$/, '$1.0$2').replace('.0.0', '.0') + 'B')).join('\n'));
   if (sub === 'system' && sub2 === 'df') {
     const used = d.images.filter(i => i.used), unused = d.images.filter(i => !i.used); const sz = x => hs(x.reduce((s, i) => s + i.size, 0)) + 'B';

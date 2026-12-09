@@ -1,4 +1,4 @@
-const path = require('path'); require('./px-core.js'); require('./px-sys.js'); require('./px-kube.js'); require('./px-more.js'); require('./missions.js');
+const path = require('path'); require('./px-core.js'); require('./px-sys.js'); require('./px-kube.js'); require('./px-more.js'); require('./missions.js'); require('./missions2.js');
 let bad = 0;
 for (const m of PX.missions) {
   const w = PX.startMission(m);

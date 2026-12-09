@@ -78,7 +78,7 @@ PX.addFile = function (w, p, o) {
   o = o || {}; p = normPath(p);
   PX.addDir(w, p.slice(0, p.lastIndexOf('/')) || '/');
   const size = o.size !== undefined ? o.size : (o.c !== undefined ? o.c.length : 0);
-  w.fs[p] = { t: 'f', size, c: o.c, sample: o.sample, owner: o.owner || 'root', mode: o.mode || '-rw-r--r--', mtime: o.mtime || 'Dec  1 10:00', age: o.age || 0, openBy: [] };
+  w.fs[p] = { t: 'f', size, n: o.n, c: o.c, sample: o.sample, owner: o.owner || 'root', mode: o.mode || '-rw-r--r--', mtime: o.mtime || 'Dec  1 10:00', age: o.age || 0, openBy: [] };
   return w.fs[p];
 };
 function normPath(p) {
@@ -197,7 +197,7 @@ function tokenize(line) {
     const ch = line[i];
     if (ch === '#' && !has) break;
     if (ch === "'") { has = true; q = true; i++; while (i < line.length && line[i] !== "'") cur += line[i++]; i++; continue; }
-    if (ch === '"') { has = true; q = true; i++; while (i < line.length && line[i] !== '"') { if (line[i] === '\\' && i + 1 < line.length) i++; cur += line[i++]; } i++; continue; }
+    if (ch === '"') { has = true; q = true; i++; while (i < line.length && line[i] !== '"') { if (line[i] === '\\' && i + 1 < line.length && '"\\$`'.includes(line[i + 1])) i++; cur += line[i++]; } i++; continue; }
     if (ch === '\\' && i + 1 < line.length) { has = true; cur += line[i + 1]; i += 2; continue; }
     if (ch === ' ' || ch === '\t') { push(); i++; continue; }
     if (ch === '|') { push(); if (line[i + 1] === '|') { toks.push({ t: 'op', v: '||' }); i += 2; } else { toks.push({ t: 'op', v: '|' }); i++; } continue; }
