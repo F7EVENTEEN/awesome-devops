@@ -24,6 +24,7 @@ function renderList() {
 function print(text, cls) { const t = $('term'); const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = text; t.appendChild(d); t.scrollTop = t.scrollHeight; }
 function setPrompt() { $('prompt').textContent = PX.prompt(w); }
 function open(id) {
+  stopLive();
   cur = M.byId(id); w = PX.startMission(cur); hintN = 0; over = false;
   $('intro').classList.add('hidden'); $('mission').classList.remove('hidden');
   $('m-title').textContent = cur.title; $('m-meta').textContent = cur.track + ' · уровень ' + cur.level;
@@ -59,7 +60,18 @@ function finish(won, msg) {
     $('m-again').onclick = () => { closeModal(); open(cur.id); };
   }
 }
+let live = null;
+function stopLive() { if (live) { clearInterval(live.t); live.note.textContent = '(top завершён)'; live = null; $('cmd').disabled = false; $('cmd').focus(); } }
+function startLive(line) {
+  print(PX.prompt(w) + line, 'c'); PX.runLine(w, line);
+  const box = document.createElement('div'); box.className = 'live'; $('term').appendChild(box);
+  const note = document.createElement('div'); note.className = 'p'; note.textContent = 'q или Ctrl+C: выйти'; $('term').appendChild(note);
+  const draw = () => { box.textContent = PX.cmds.top(w, []).o; $('term').scrollTop = $('term').scrollHeight; };
+  draw(); live = { t: setInterval(draw, 1500), note }; $('cmd').disabled = true; $('term').focus();
+  const c = refresh(); if (c.won) setTimeout(() => { stopLive(); finish(true); }, 250);
+}
 function submit(line) {
+  if (/^\s*(sudo\s+)?(top|htop)\s*$/.test(line)) { startLive(line); return; }
   print(PX.prompt(w) + line, 'c');
   const r = PX.runLine(w, line);
   if (r.out === '\u0000clear') $('term').innerHTML = ''; else if (r.out) print(r.out.replace('\u0000clear', ''), /^(bash:|эмулятор:|.*: command not found)/.test(r.out) ? 'e' : '');
@@ -136,7 +148,8 @@ $('cmd').addEventListener('keydown', e => {
   else if (e.key === 'Tab') { e.preventDefault(); const v = $('cmd').value; if (v && !/\s/.test(v)) { const m = Object.keys(PX.cmds).filter(k => k.startsWith(v)); if (m.length === 1) $('cmd').value = m[0] + ' '; } }
   else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); $('term').innerHTML = ''; }
 });
-$('term').addEventListener('click', () => $('cmd').focus());
+$('term').addEventListener('click', () => { if (!live) $('cmd').focus(); });
+document.addEventListener('keydown', e => { if (live && (e.key === 'q' || (e.key === 'c' && e.ctrlKey))) { e.preventDefault(); stopLive(); } });
 renderList();
 window.__px = { open };
 })();

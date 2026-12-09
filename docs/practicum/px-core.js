@@ -56,6 +56,7 @@ PX.newWorld = function () {
     docker: null, k8s: null, pg: null, etcd: null, ioFn: null, env: { HOME: '/root', USER: 'root', SHELL: '/bin/bash', LANG: 'C.UTF-8', PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin' }
   };
   ['/', '/root', '/etc', '/var', '/var/log', '/var/lib', '/tmp', '/home', '/usr', '/usr/bin', '/opt', '/proc', '/boot', '/lib', '/bin'].forEach(d => PX.addDir(w, d));
+  [[1, 'root', '/sbin/init splash', 0.0, 12], [412, 'root', '/usr/sbin/cron -f', 0.0, 3], [701, 'root', '/usr/sbin/sshd -D', 0.0, 6], [655, 'root', '/usr/sbin/rsyslogd -n', 0.1, 5], [820, 'root', '/usr/lib/systemd/systemd-journald', 0.1, 24], [861, 'root', '/usr/lib/systemd/systemd-logind', 0.0, 7]].forEach(x => PX.addProc(w, { pid: x[0], user: x[1], cmd: x[2], cpu: x[3], mem: x[4], start: 'Nov17' }));
   PX.addFile(w, '/etc/hostname', { c: 'srv-01\n' });
   PX.addFile(w, '/etc/resolv.conf', { c: 'nameserver 10.0.0.2\nsearch corp.local\n' });
   PX.addFile(w, '/etc/hosts', { c: '127.0.0.1 localhost\n10.0.0.15 srv-01\n' });
@@ -236,7 +237,8 @@ function runStage(w, words, redirs, stdin) {
   for (let i = 1; i < argv.length; i++) { if (quoted[i]) args.push(argv[i]); else args.push(...expandGlob(w, argv[i])); }
   let r;
   const fn = PX.cmds[cmd];
-  if (fn) r = fn(w, args, stdin);
+  if (!fn && (cmd.includes('/'))) { const p = resolve(w, cmd); const nd = w.fs[p]; if (!nd) r = E('bash: ' + cmd + ': No such file or directory', 127); else if (nd.t === 'd') r = E('bash: ' + cmd + ': Is a directory', 126); else if (nd.mode[3] !== 'x') r = E('bash: ' + cmd + ': Permission denied', 126); else r = nd.run ? nd.run(w, args) : R(''); }
+  else if (fn) r = fn(w, args, stdin);
   else if (PX.unsupported.has(cmd)) r = E('эмулятор: команда «' + cmd + '» пока не реализована в тренажёре (в настоящей системе она бы работала). ' + (PX.unsupportedHint[cmd] || 'Используй другие команды или возьми подсказку.'), 127);
   else r = E('bash: ' + cmd + ': command not found', 127);
   if (!r) r = R('');
@@ -334,7 +336,7 @@ C.uname = (w, a) => R(a.includes('-a') ? 'Linux ' + w.host + ' 5.15.0-91-generic
 C.date = () => R('Wed Dec  9 14:05:11 UTC 2026');
 C.uptime = () => R(' 14:05:11 up 41 days,  3:12,  1 user,  load average: 0.52, 0.40, 0.35');
 C.clear = () => R('\u0000clear');
-C.echo = (w, a) => { let nl = true; if (a[0] === '-n') { nl = false; a = a.slice(1); } return R(a.join(' ') + (nl ? '' : '')); };
+C.echo = (w, a) => { let esc = false; while (a[0] === '-n' || a[0] === '-e' || a[0] === '-ne') { if (a[0] !== '-n') esc = true; a = a.slice(1); } let s = a.join(' '); if (esc) s = s.replace(/\\n/g, '\n').replace(/\\t/g, '\t'); return R(s); };
 C[':'] = () => R('');
 C.true = () => R(''); C.false = () => R('', 1);
 C.sleep = () => R('');
@@ -405,7 +407,7 @@ C.ls = (w, a) => {
     const name = k.slice(k.lastIndexOf('/') + 1) || '/';
     if (!f.l) return name;
     const sz = n.t === 'd' ? 4096 : n.size;
-    return pad(n.mode, 10) + ' ' + pad(n.t === 'd' ? 2 : 1, 2, true) + ' ' + pad(n.owner, 4) + ' ' + pad(n.owner, 4) + ' ' + pad(f.h ? hs(sz) : sz, f.h ? 5 : 11, true) + ' ' + n.mtime + ' ' + name;
+    return pad(n.mode, 10) + ' ' + pad(n.t === 'd' ? 2 : 1, 2, true) + ' ' + pad(n.owner, 4) + ' ' + pad(n.group || n.owner, 4) + ' ' + pad(f.h ? hs(sz) : sz, f.h ? 5 : 11, true) + ' ' + n.mtime + ' ' + name;
   };
   for (const x of paths) {
     const p = resolve(w, x); const n = w.fs[p];
@@ -538,7 +540,7 @@ C.df = (w, a) => {
   const list = pos.length ? [PX.mountOf(w, resolve(w, pos[0]))] : mounts;
   if (f.i) {
     rows.push('Filesystem      Inodes  IUsed   IFree IUse% Mounted on');
-    list.forEach(m => { const mm = w.mounts[m]; const tot = mm.inodes || 1310720, used = mm.inodesUsed || Math.round(tot * 0.07); rows.push(pad(mm.dev, 15) + pad(tot, 7, true) + pad(used, 7, true) + pad(tot - used, 8, true) + pad(Math.round(used / tot * 100) + '%', 5, true) + ' ' + m); });
+    list.forEach(m => { const mm = w.mounts[m]; const tot = mm.inodes || 1310720; let used = (mm.inodesUsed !== undefined ? mm.inodesUsed : Math.round(tot * 0.07)); for (const k in w.fs) if (w.fs[k].t === 'f' && w.fs[k].n && mountOf(w, k) === m) used += w.fs[k].n; rows.push(pad(mm.dev, 15) + pad(tot, 7, true) + pad(used, 7, true) + pad(tot - used, 8, true) + pad(Math.round(used / tot * 100) + '%', 5, true) + ' ' + m); });
     return R(rows.join('\n'));
   }
   rows.push(f.h ? 'Filesystem      Size  Used Avail Use% Mounted on' : 'Filesystem     1K-blocks     Used Available Use% Mounted on');
@@ -562,10 +564,11 @@ C.ps = (w, a) => {
   return R(rows.join('\n'));
 };
 C.top = C.htop = (w, a) => {
+  const jit = (v, k) => Math.max(0, v * (1 + (Math.random() - 0.5) * (k || 0.25)) + (v < 1 ? Math.random() * 0.3 : 0));
   const used = PX.memUsed(w), t = w.memTotal, free = Math.max(0, t - used - w.cache);
-  const cpu = Math.min(100, w.procs.reduce((s, p) => s + p.cpu, 0)); const iow = w.ioFn ? w.ioFn(w).iowait || 0 : 1.2;
+  const cpu = Math.min(100, w.procs.reduce((s, p) => s + jit(p.cpu), 0)); const iow = w.ioFn ? w.ioFn(w).iowait || 0 : 1.2;
   const h = ['top - 14:05:11 up 41 days,  3:12,  1 user,  load average: ' + (cpu / 25 + 0.3).toFixed(2) + ', 0.40, 0.35', 'Tasks: ' + (w.procs.length + 62) + ' total,   1 running, ' + (w.procs.length + 61) + ' sleeping,   0 stopped,   0 zombie', '%Cpu(s): ' + Math.min(99, cpu).toFixed(1) + ' us,  1.1 sy,  0.0 ni, ' + Math.max(0, 100 - cpu - iow - 1.1).toFixed(1) + ' id, ' + iow.toFixed(1) + ' wa,  0.0 hi,  0.0 si,  0.0 st', 'MiB Mem : ' + pad(t.toFixed(1), 8, true) + ' total, ' + pad(free.toFixed(1), 8, true) + ' free, ' + pad(Math.min(used, t).toFixed(1), 8, true) + ' used, ' + pad(w.cache.toFixed(1), 8, true) + ' buff/cache', 'MiB Swap:      0.0 total,      0.0 free,      0.0 used. ' + pad((free + w.cache * 0.8).toFixed(1), 8, true) + ' avail Mem', '', '    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND'];
-  procRows(w).slice(0, 15).forEach(p => h.push(pad(p.pid, 7, true) + ' ' + pad(p.user, 9) + ' 20   0 ' + pad(Math.round(p.mem * 2.1) + 'm', 7, true) + pad(Math.round(p.mem) + 'm', 7, true) + '  12000 S ' + pad(p.cpu.toFixed(1), 5, true) + pad((p.mem / t * 100).toFixed(1), 6, true) + '   3:21.44 ' + p.cmd.split(' ')[0].split('/').pop()));
+  procRows(w).slice(0, 15).forEach(p => h.push(pad(p.pid, 7, true) + ' ' + pad(p.user, 9) + ' 20   0 ' + pad(Math.round(p.mem * 2.1) + 'm', 7, true) + pad(Math.round(p.mem) + 'm', 7, true) + '  12000 S ' + pad(jit(p.cpu).toFixed(1), 5, true) + pad((p.mem / t * 100).toFixed(1), 6, true) + '   3:21.44 ' + p.cmd.split(' ')[0].split('/').pop()));
   return R(h.join('\n'));
 };
 C.kill = (w, a) => {

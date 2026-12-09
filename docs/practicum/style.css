@@ -57,3 +57,14 @@ html,body{height:100%;overflow:hidden}
 .md h1,.md h2,.md h3,.md h4{text-transform:none;letter-spacing:0}
 .term-wrap{max-width:100%}
 @media(max-width:1100px){html,body{overflow:auto}.layout{overflow:visible}}
+
+/* v3: пропорции, кнопки в карточке, полосы прокрутки */
+.layout{grid-template-columns:230px minmax(0,1fr) clamp(380px,34vw,560px)}
+.main{padding:14px 18px 14px 14px}
+.cols{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}
+.right{padding:10px}
+*{scrollbar-color:#3a4757 #121820;scrollbar-width:thin}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:#121820}::-webkit-scrollbar-thumb{background:#3a4757;border-radius:6px}
+.live{white-space:pre;color:#cfe3d4}
+@media(max-width:1100px){.cols{grid-template-columns:1fr}}
+.term:focus{outline:none}

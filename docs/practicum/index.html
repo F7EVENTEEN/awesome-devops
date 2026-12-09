@@ -35,7 +35,15 @@
         <p id="m-server" class="server"></p>
         <p id="m-story"></p>
         <p class="goal"><b>Главная цель:</b> <span id="m-goal"></span></p>
-        <h3>Ачивки</h3><ul id="m-steps" class="steps"></ul>
+        <div class="cols">
+          <div><h3>Ачивки</h3><ul id="m-steps" class="steps"></ul></div>
+          <div>
+            <h3>Помощь</h3>
+            <div id="m-hints"></div>
+            <button id="btn-hint" class="btn">Подсказка</button>
+            <button id="btn-restart" class="btn ghost">Начать заново</button>
+          </div>
+        </div>
       </div>
       <div class="term-wrap">
         <div id="term" class="term" tabindex="0" aria-label="Терминал"></div>
@@ -44,11 +52,6 @@
     </section>
   </main>
   <aside id="right" class="right hidden">
-    <div class="rbtns">
-      <button id="btn-hint" class="btn">Подсказка</button>
-      <button id="btn-restart" class="btn ghost">Начать заново</button>
-    </div>
-    <div id="m-hints"></div>
     <div id="book" class="book">
       <div class="bookbar">
         <select id="book-doc" aria-label="Учебник"></select>
@@ -63,6 +66,7 @@
 <script src="px-core.js"></script>
 <script src="px-sys.js"></script>
 <script src="px-kube.js"></script>
+<script src="px-more.js"></script>
 <script src="missions.js"></script>
 <script src="theory.js"></script>
 <script src="app.js"></script>
