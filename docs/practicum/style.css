@@ -68,3 +68,19 @@ html,body{height:100%;overflow:hidden}
 .live{white-space:pre;color:#cfe3d4}
 @media(max-width:1100px){.cols{grid-template-columns:1fr}}
 .term:focus{outline:none}
+
+/* экзамен: панель в потоке, а не поверх терминала */
+body{display:flex;flex-direction:column}
+.layout{flex:1;min-height:0;height:auto}
+.exambar{position:static;flex:none;flex-wrap:wrap}
+.exam .layout{grid-template-columns:230px minmax(0,1fr)}
+.exam #right,.exam #helpcol{display:none}
+.top{flex:none}
+/* терминал занимает остаток высоты, строка ввода всегда видна */
+.main{display:flex;flex-direction:column;overflow:hidden}
+#mission{display:flex;flex-direction:column;flex:1;min-height:0}
+#mission .card{flex:none;max-height:48%;overflow:auto}
+.term-wrap{flex:1;min-height:170px;display:flex;flex-direction:column}
+.term{flex:1;height:auto;min-height:90px}
+#intro{overflow:auto}
+@media(max-width:1100px){.main{overflow:visible}#mission .card{max-height:none}.term{height:320px;flex:none}}

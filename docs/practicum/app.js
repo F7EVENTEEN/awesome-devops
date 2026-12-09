@@ -87,7 +87,7 @@ function submit(line) {
 function startExam() {
   const n = Math.min(5, M.length); const ids = M.map(m => m.id).sort(() => Math.random() - 0.5).slice(0, n);
   exam = { ids, i: -1, results: [], left: 30 * 60 };
-  $('exambar').classList.remove('hidden');
+  $('exambar').classList.remove('hidden'); document.body.classList.add('exam');
   clearInterval(timer); timer = setInterval(() => { exam.left--; drawBar(); if (exam.left <= 0) endExam(true); }, 1000);
   nextExam();
 }
@@ -97,7 +97,7 @@ function endExam(timeout) {
   clearInterval(timer); const r = exam.results; const rest = exam.ids.slice(exam.i + (timeout ? 0 : 0)).filter(id => !r.find(x => x.id === id));
   const total = exam.ids.length, ok = r.filter(x => x.won).length;
   modal(ok === total ? 'win' : 'lose', '<h2>Итоги экзамена' + (timeout ? ' (время вышло)' : '') + '</h2><p>Результат: <b>' + ok + ' из ' + total + '</b></p><ul>' + exam.ids.map(id => { const x = r.find(y => y.id === id); return '<li>' + (x && x.won ? '✅' : '❌') + ' ' + esc(M.byId(id).title) + '</li>'; }).join('') + '</ul><button class="btn" id="ex-close">Закрыть</button>');
-  exam = null; $('exambar').classList.add('hidden'); $('ex-close').onclick = () => { closeModal(); renderList(); $('mission').classList.add('hidden'); $('right').classList.add('hidden'); $('intro').classList.remove('hidden'); };
+  exam = null; document.body.classList.remove('exam'); $('exambar').classList.add('hidden'); $('ex-close').onclick = () => { closeModal(); renderList(); $('mission').classList.add('hidden'); $('right').classList.add('hidden'); $('intro').classList.remove('hidden'); };
 }
 
 

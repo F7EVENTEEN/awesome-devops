@@ -15,6 +15,7 @@
     <button id="btn-reset" class="btn ghost" title="Сбросить прогресс">Сброс</button>
   </div>
 </header>
+<div id="exambar" class="exambar hidden"></div>
 <div class="layout">
   <nav id="list" class="side" aria-label="Миссии"></nav>
   <main class="main">
@@ -37,7 +38,7 @@
         <p class="goal"><b>Главная цель:</b> <span id="m-goal"></span></p>
         <div class="cols">
           <div><h3>Ачивки</h3><ul id="m-steps" class="steps"></ul></div>
-          <div>
+          <div id="helpcol">
             <h3>Помощь</h3>
             <div id="m-hints"></div>
             <button id="btn-hint" class="btn">Подсказка</button>
@@ -62,7 +63,6 @@
   </aside>
 </div>
 <div id="overlay" class="overlay hidden"><div class="modal" id="modal"></div></div>
-<div id="exambar" class="exambar hidden"></div>
 <script src="px-core.js"></script>
 <script src="px-sys.js"></script>
 <script src="px-kube.js"></script>
