@@ -279,5 +279,32 @@ M.push({
   win: w => w.docker.containers.some(c => c.name === 'web' && c.status === 'running' && c.env && c.env.DB_HOST === 'db.corp'),
   solution: ['docker ps -a', 'docker logs web', 'docker rm -f web', 'docker run -d --name web -e DB_HOST=db.corp shop:2.4.1', 'docker ps']
 });
+
+/* ===== KUBERNETES: НОДЫ ===== */
+const daemons = w => w.k8s.nodes.forEach(n => w.k8s.pods.push({ name: 'node-exporter-' + n.name.slice(-1) + 'x7k', ns: 'kube-system', deploy: 'node-exporter', daemon: true, ready: '1/1', status: 'Running', restarts: 0, age: '41d', node: n.name, image: 'node-exporter:1.7', logs: [], events: [] }));
+M.push({
+  id: 'k8s-drain', track: 'Kubernetes', title: 'Обслуживание ноды', level: 3, theory: T('kube'),
+  server: 'Кластер Kubernetes из трёх нод. В namespace prod работают web (4 реплики) и api (2 реплики). На каждой ноде также стоит системный агент мониторинга.',
+  story: 'Админы сообщили: ноде node-2 нужно обновить ядро и перезагрузиться. Ожидается около десяти минут простоя этой ноды.',
+  goal: 'Подготовь ноду node-2 к работам так, чтобы сервисы в prod не пострадали. Когда «работы» закончатся, верни ноду в кластер.',
+  setup(w) { kubeBase(w); PX.addDeploy(w, { name: 'web', ns: 'prod', replicas: 4, image: 'web:3.1' }); PX.addDeploy(w, { name: 'api', ns: 'prod', replicas: 2, image: 'api:1.8' }); daemons(w); },
+  steps: [{ text: 'Выяснить, какие поды работают на node-2', done: w => ran(w, /get\s+pods?.*wide|describe\s+node/) }, { text: 'Освободить ноду от рабочей нагрузки', done: w => (w.flags.drained || []).includes('node-2') }, { text: 'Убедиться, что сервисы работают на других нодах', done: w => (w.flags.drained || []).includes('node-2') && w.history.slice(w.history.findIndex(l => /drain/.test(l))).some(l => /get\s+pods?/.test(l)) }, { text: 'Вернуть ноду в работу после обслуживания', done: w => (w.flags.drained || []).includes('node-2') && w.k8s.nodes.find(n => n.name === 'node-2') && !w.k8s.nodes.find(n => n.name === 'node-2').cordoned }],
+  hints: ['kubectl get pods -n prod -o wide покажет, на какой ноде каждый под. kubectl describe node node-2 тоже перечислит поды ноды.', 'Нагрузку с ноды убирает команда drain: она закрывает ноду для новых подов и выселяет текущие. Системный агент (DaemonSet) она сама не тронет без специального ключа: подсказка будет в тексте ошибки.', 'После «работ» ноду возвращают в планирование командой uncordon.', 'kubectl drain node-2 --ignore-daemonsets --delete-emptydir-data ; kubectl get pods -n prod -o wide ; kubectl uncordon node-2'],
+  win: w => (w.flags.drained || []).includes('node-2') && !w.k8s.nodes.find(n => n.name === 'node-2').cordoned && !w.k8s.pods.some(p => p.node === 'node-2' && !p.daemon) && w.k8s.pods.filter(p => p.ns === 'prod').every(p => p.status === 'Running') && w.history.slice(w.history.findIndex(l => /drain/.test(l))).some(l => /uncordon/.test(l)),
+  lose: ['kubectl delete node node-2'],
+  solution: ['kubectl get pods -n prod -o wide', 'kubectl drain node-2 --ignore-daemonsets --delete-emptydir-data', 'kubectl get pods -n prod -o wide', 'kubectl uncordon node-2', 'kubectl get nodes']
+});
+M.push({
+  id: 'k8s-notready', track: 'Kubernetes', title: 'Нода NotReady, под завис', level: 3, theory: T('kube'),
+  server: 'Кластер Kubernetes из трёх нод. В namespace prod работает сервис cart (3 реплики), по одной на ноду.',
+  story: 'Ночью пропала связь с одной из нод. Сервис cart работает на двух репликах из трёх, а один под не отвечает и не удаляется.',
+  goal: 'Верни cart к трём работающим репликам на здоровых нодах. Проблемная нода не должна получать новые поды, пока её не починят.',
+  setup(w) { kubeBase(w); PX.addDeploy(w, { name: 'cart', ns: 'prod', replicas: 3, image: 'cart:4.2' }); const p = w.k8s.pods.find(x => x.node === 'node-3'); p.status = 'Unknown'; p.stuck = true; const n = w.k8s.nodes[2]; n.status = 'NotReady'; n.msg = 'Kubelet stopped posting node status.'; },
+  steps: [{ text: 'Найти проблемную ноду', done: w => ran(w, /get\s+nodes?/) }, { text: 'Выяснить, что с этой нодой', done: w => ran(w, /describe\s+node/) }, { text: 'Закрыть ноду для новых подов', done: w => w.k8s.nodes[2].cordoned }, { text: 'Убрать зависший под и получить замену на здоровой ноде', done: w => !w.k8s.pods.some(p => p.stuck) && w.k8s.pods.filter(p => p.deploy === 'cart').length === 3 }],
+  hints: ['kubectl get nodes: одна нода в статусе NotReady. kubectl get pods -n prod -o wide покажет, какой под на ней висит.', 'kubectl describe node node-3: «Kubelet stopped posting node status». Чинить придётся на самой ноде, а пока её нужно изолировать: cordon.', 'Обычное удаление пода на недоступной ноде зависает в Terminating. Принудительное удаление: ключи --force --grace-period=0. Замена создастся на здоровой ноде.', 'kubectl cordon node-3 ; kubectl delete pod <под> -n prod --force --grace-period=0'],
+  dyn(cmds, w) { const p = w.k8s.pods.find(x => x.stuck); return cmds.map(c => c.replace('<stuck>', p ? p.name : 'x')); },
+  win: w => w.k8s.nodes[2].cordoned && w.k8s.pods.filter(p => p.deploy === 'cart').length === 3 && w.k8s.pods.filter(p => p.deploy === 'cart').every(p => p.status === 'Running' && p.node !== 'node-3'),
+  solution: ['kubectl get nodes', 'kubectl describe node node-3', 'kubectl cordon node-3', 'kubectl delete pod <stuck> -n prod --force --grace-period=0', 'kubectl get pods -n prod -o wide']
+});
 M.forEach(m => { if (!m.setup2) return; });
 })(typeof window !== 'undefined' ? window : globalThis);

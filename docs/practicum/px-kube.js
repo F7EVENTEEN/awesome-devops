@@ -12,7 +12,7 @@ PX.addDeploy = function (w, o) {
 };
 function addPod(w, d, i) {
   const k = w.k8s; const suffix = Math.random().toString(36).slice(2, 7); const hash = d.hash || '6d8f9b7c5';
-  const p = Object.assign({ name: d.name + '-' + hash + '-' + suffix, ns: d.ns, ready: '1/1', status: 'Running', restarts: 0, age: '3d', deploy: d.name, image: d.image, node: k.nodes[i % k.nodes.length].name, logs: ['starting ' + d.name, 'listening on :8080'], events: [] }, d.pod);
+  const okn = k.nodes.filter(n => n.status === 'Ready' && !n.cordoned && !(n.taints && n.taints.length)); const p = Object.assign({ name: d.name + '-' + hash + '-' + suffix, ns: d.ns, ready: '1/1', status: 'Running', restarts: 0, age: '3d', deploy: d.name, image: d.image, node: (okn.length ? okn[i % okn.length] : k.nodes[i % k.nodes.length]).name, logs: ['starting ' + d.name, 'listening on :8080'], events: [] }, d.pod);
   k.pods.push(p); return p;
 }
 PX.reconcile = function (w) {
