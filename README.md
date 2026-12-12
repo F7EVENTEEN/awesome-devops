@@ -1,5 +1,7 @@
 # devops-eves
 
+**▶ [Открыть практикум](https://f7eventeen.github.io/awesome-devops/practicum/)** · [База знаний по Git](https://f7eventeen.github.io/awesome-devops/) · [Практикум для миграции](https://f7eventeen.github.io/awesome-devops/devops-lab.html)
+
 База знаний для подготовки к собеседованиям на DevOps / SRE / системного инженера: вопросы, короткие ответы, команды и примеры конфигов. Собрана по блокам, чтобы дополнять по мере изучения.
 
 ## Как пользоваться
